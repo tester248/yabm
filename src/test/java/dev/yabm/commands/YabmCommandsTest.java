@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class YabmCommandsTest {
@@ -195,6 +196,32 @@ class YabmCommandsTest {
         assertEquals(List.of("yabm-2.zip"), cloud.uploaded);
         assertEquals(0, archiver.calls, "pending retry must not create a new archive");
         assertTrue(new BackupJournal().load(journalPath).isEmpty());
+    }
+
+    @Test
+    void startupHintWhenUnlinkedAndUploadEnabled() throws Exception {
+        Files.delete(tokenPath);
+        String hint = runtime.oneDriveStartupHint();
+        assertNotNull(hint);
+        assertTrue(hint.contains("/yabm link"), hint);
+    }
+
+    @Test
+    void startupHintWhenClientIdMissing() throws Exception {
+        configManager.save(configPath, new YabmConfig(60, true, Path.of("backups"),
+                List.of("backups", "logs"), true, true, 3, 6, "", "approot", ""));
+        runtime = newRuntime(); // reload config with blank client id
+        String hint = runtime.oneDriveStartupHint();
+        assertNotNull(hint);
+        assertTrue(hint.contains("onedriveClientId"), hint);
+    }
+
+    @Test
+    void noStartupHintWhenUploadDisabled() throws Exception {
+        configManager.save(configPath, new YabmConfig(60, true, Path.of("backups"),
+                List.of("backups", "logs"), false, true, 3, 6, "", "approot", ""));
+        runtime = newRuntime();
+        assertNull(runtime.oneDriveStartupHint());
     }
 
     @Test

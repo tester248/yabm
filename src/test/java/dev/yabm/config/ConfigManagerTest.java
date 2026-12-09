@@ -79,6 +79,35 @@ class ConfigManagerTest {
     }
 
     @Test
+    void firstRunWritesCommentedDefault() throws Exception {
+        Path p = tmp.resolve("new.json");
+        new ConfigManager().writeDefaultConfig(p);
+        String file = Files.readString(p);
+        assertTrue(file.contains("//"), "generated config should include comments");
+        assertTrue(file.contains("onedriveClientId"), "generated config should include client id");
+        assertTrue(file.contains("onedriveStorage"), "generated config should include storage mode");
+        assertEquals(YabmConfig.DEFAULTS, new ConfigManager().load(p));
+    }
+
+    @Test
+    void loadToleratesCommentsAndAppliesOverrides() throws Exception {
+        Path p = tmp.resolve("commented.json");
+        Files.writeString(p, """
+                {
+                  // schedule comment
+                  "intervalMinutes": 30,
+                  /* block comment */
+                  "onedriveStorage": "drive",
+                  "onedriveFolder": "Documents/Minecraft"
+                }
+                """);
+        YabmConfig cfg = new ConfigManager().load(p);
+        assertEquals(30, cfg.intervalMinutes());
+        assertEquals("drive", cfg.onedriveStorage());
+        assertEquals("Documents/Minecraft", cfg.onedriveFolder());
+    }
+
+    @Test
     void defaultClientIdIsDrawnFromConstant() {
         assertEquals(YabmConfig.DEFAULT_ONEDRIVE_CLIENT_ID, YabmConfig.DEFAULTS.onedriveClientId());
     }

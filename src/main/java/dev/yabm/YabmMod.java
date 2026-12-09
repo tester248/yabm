@@ -41,9 +41,6 @@ public class YabmMod implements ModInitializer {
 
         ConfigManager configManager = new ConfigManager();
         YabmConfig initialConfig = configManager.load(configPath);
-        if (!Files.isRegularFile(configPath)) {
-            configManager.save(configPath, initialConfig);
-        }
 
         GraphTransport transport = new JdkGraphTransport();
         TokenStore tokenStore = new TokenStore();
@@ -88,6 +85,10 @@ public class YabmMod implements ModInitializer {
             probe.attach(server);
             saveCoordinator.attach(server);
             runtime.onServerStarted();
+            String hint = runtime.oneDriveStartupHint();
+            if (hint != null) {
+                LOGGER.warn("YABM: {}", hint);
+            }
         });
 
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
