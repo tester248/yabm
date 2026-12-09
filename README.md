@@ -29,19 +29,42 @@ after a confirmed upload, and keeps only the newest N backups in the cloud.
 1. Copy `yabm-<version>.jar` into your server's `mods/` folder (alongside
    Fabric API).
 2. Start the server once — `config/yabm.json` is generated with defaults.
-3. Create the Azure app registration below and put its client ID in
-   `onedriveClientId`.
-4. Run `/yabm link`, open the printed URL, and enter the printed code. The
-   token is stored in `config/onedrive-token.json` (mode 0600).
-5. Backups start on the configured schedule. Use `/yabm status` to confirm.
+3. Run `/yabm link`, open the printed URL, and enter the printed code. The
+   token is stored in `config/onedrive-token.json` (mode 0600). The community
+   app is the default; you only need to create your own Azure registration if
+   you choose not to use it (see below).
+4. Backups start on the configured schedule. Use `/yabm status` to confirm.
 
 If `uploadToOnedrive` is `false`, YABM only writes local ZIPs and never
 deletes them after a run — useful for offline servers or testing.
 
-## OneDrive setup (Azure app registration)
+## OneDrive setup
 
 YABM authenticates as a **public client** with the device-code flow, so no
-client secret or redirect URI is needed. A free Azure account is enough.
+client secret or redirect URI is ever needed.
+
+### Community app (default, recommended)
+
+YABM ships with a shared **community app registration**. You don't need to
+create anything: run `/yabm link`, open the printed URL, enter the code, and
+you're done.
+
+How this stays safe with a shared app:
+
+- The client ID is public by design (it is embedded in the mod); it is not a
+  secret.
+- The only permission requested is **`Files.ReadWrite.AppFolder`**, which is
+  delegated and per-account. When you sign in, the app can only reach *your*
+  own folder at `Apps/YABM` in *your* OneDrive. The mod authors never see
+  your token, your file names, or your files — and a copied client ID can
+  only ever reach the copycat's own folder.
+- No OneDrive file outside your app folder is ever readable or writable.
+
+### Bring your own Azure app (optional)
+
+If you prefer not to use the community app (for example, because your
+organization requires it), create your own registration and put its client ID
+in `onedriveClientId`:
 
 1. Go to <https://portal.azure.com> → **App registrations** → **New
    registration**.
@@ -62,9 +85,19 @@ client secret or redirect URI is needed. A free Azure account is enough.
    "onedriveClientId": "00000000-0000-0000-0000-000000000000"
    ```
 
-No admin consent is required for personal accounts. The app can only see its
-own folder under `Apps/<app name>`; a leaked token cannot read the rest of the
-drive.
+Only add delegated scopes your own app needs; keep `Files.ReadWrite.AppFolder`
+the narrowest permission that works — it is the whole point of the app-folder
+confinement. No admin consent is required for personal accounts.
+
+### Privacy note
+
+As the owner of an app registration you can see Entra **sign-in logs** for it
+(which accounts attempted to authenticate, when, and from where) — metadata
+only. If you register and publish your own app under your Microsoft account,
+this applies to your registration. YABM itself stores the OAuth token only in
+`config/onedrive-token.json` on the server (mode 0600) and never transmits it
+anywhere except to Microsoft's token endpoint. Mod authors cannot see your
+token or your files.
 
 ## Configuration (`config/yabm.json`)
 
@@ -78,7 +111,7 @@ drive.
 | `deleteLocalAfterUpload` | true | Delete the local ZIP after a confirmed upload |
 | `keepRemoteBackups` | 3 | Max archives kept in OneDrive (≥ 1); oldest are pruned |
 | `compressLevel` | 6 | ZIP compression level (0–9) |
-| `onedriveClientId` | `""` | Azure app client ID |
+| `onedriveClientId` | community app | Azure app client ID ("" = not configured) |
 
 `/yabm reload` applies interval, gate, exclusions, upload/delete flags and
 keep-N immediately. Changing `onedriveClientId` requires a server restart
