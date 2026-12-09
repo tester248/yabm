@@ -32,7 +32,7 @@ public final class YabmCommands {
                                         .executes(ctx -> reply(ctx,
                                                 runtime.backupNow(true, replyTo(ctx.getSource())))))))
                 .then(Commands.literal("status")
-                        .executes(ctx -> reply(ctx, runtime.status(replyTo(ctx.getSource())))))
+                        .executes(ctx -> reply(ctx, runtime.status())))
                 .then(Commands.literal("reload")
                         .executes(ctx -> reply(ctx, runtime.reload()))));
     }

@@ -64,6 +64,7 @@ public class YabmRuntime {
     private volatile BackupRunner runner;
     private volatile boolean backupRunning;
     private volatile long pendingRetryAt;
+    private volatile int remoteCount = -1;
 
     public YabmRuntime(Path serverRoot, Path configPath, ConfigManager configManager,
                        GraphTransport transport, CloudTarget cloud, Archiver archiver,
@@ -177,31 +178,34 @@ public class YabmRuntime {
         return "Backup started.";
     }
 
-    /** Returns a local status summary; remote count is fetched asynchronously. */
-    public String status(Consumer<String> out) {
+    /** Returns a local status summary; the remote count is refreshed in the background. */
+    public String status() {
         YabmConfig cfg = config;
         long last = scheduler.lastRunAt();
         long now = probe.epochMillis();
         long next = last > 0 ? last + cfg.intervalMinutes() * 60_000L : now;
         int pending = journal.load(journalPath).size();
         boolean linked = tokenStore.load(tokenPath).isPresent();
-        backgroundTasks.accept(() -> {
-            try {
-                out.accept("remote backups: " + cloud.listRemoteNames().size()
-                        + " (keep " + cfg.keepRemoteBackups() + ")");
-            } catch (Exception e) {
-                out.accept("remote backups: unavailable (" + e.getMessage() + ")");
-            }
-        });
+        backgroundTasks.accept(this::refreshRemoteCount);
+        int cachedRemote = remoteCount;
         return "interval: " + cfg.intervalMinutes() + "m"
                 + ", players-only: " + cfg.onlyWhenPlayersOnline()
                 + ", last run: " + (last > 0 ? Instant.ofEpochMilli(last) : "never")
                 + ", next run: " + Instant.ofEpochMilli(Math.max(next, now))
                 + ", pending uploads: " + pending
                 + ", linked: " + linked
+                + ", remote backups: " + (cachedRemote < 0 ? "unknown" : cachedRemote)
+                + " (keep " + cfg.keepRemoteBackups() + ")"
                 + ", upload: " + cfg.uploadToOnedrive()
-                + ", delete local after upload: " + cfg.deleteLocalAfterUpload()
-                + ", keep remote: " + cfg.keepRemoteBackups();
+                + ", delete local after upload: " + cfg.deleteLocalAfterUpload();
+    }
+
+    private void refreshRemoteCount() {
+        try {
+            remoteCount = cloud.listRemoteNames().size();
+        } catch (Exception e) {
+            LOGGER.warn("Could not list remote backups: {}", e.getMessage());
+        }
     }
 
     /** Reloads config/yabm.json and rebuilds interval/gate/retention behavior. */
@@ -234,6 +238,7 @@ public class YabmRuntime {
                     case RAN -> {
                         scheduler.markRunExecuted();
                         saveLastRun(probe.epochMillis());
+                        backgroundTasks.accept(this::refreshRemoteCount);
                         out.accept("Backup cycle finished.");
                     }
                     case BLOCKED -> {

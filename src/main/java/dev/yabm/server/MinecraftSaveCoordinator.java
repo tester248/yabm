@@ -30,16 +30,15 @@ public class MinecraftSaveCoordinator implements SaveCoordinator {
 
     @Override
     public void freezeWrites() {
-        run("save-all flush");
-        run("save-off");
+        runAll("save-all flush", "save-off");
     }
 
     @Override
     public void resumeWrites() {
-        run("save-on");
+        runAll("save-on");
     }
 
-    private void run(String command) {
+    private void runAll(String... commands) {
         MinecraftServer s = server;
         if (s == null || !s.isRunning() || s.isStopped()) {
             return;
@@ -48,7 +47,9 @@ public class MinecraftSaveCoordinator implements SaveCoordinator {
             CompletableFuture<Void> done = new CompletableFuture<>();
             Runnable task = () -> {
                 try {
-                    s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), command);
+                    for (String command : commands) {
+                        s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), command);
+                    }
                     done.complete(null);
                 } catch (Throwable t) {
                     done.completeExceptionally(t);
@@ -62,7 +63,8 @@ public class MinecraftSaveCoordinator implements SaveCoordinator {
             done.get(COMMAND_TIMEOUT_MINUTES, TimeUnit.MINUTES);
         } catch (Exception e) {
             // Per design: command failure logs and continues (pre-flush fallback).
-            LOGGER.warn("Server command '{}' failed: {}", command, e.getMessage());
+            LOGGER.warn("Server save command(s) {} failed: {}", String.join(", ", commands),
+                    e.getMessage());
         }
     }
 }

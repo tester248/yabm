@@ -140,12 +140,12 @@ class YabmCommandsTest {
                 List.of(new PendingBackup(pendingZip, "yabm-1.zip", 1)));
 
         List<String> out = new ArrayList<>();
-        String status = runtime.status(out::add);
+        String status = runtime.status();
 
         assertTrue(status.contains("pending uploads: 1"), status);
         assertTrue(status.contains("next run"), status);
         assertTrue(status.contains("interval: 60m"), status);
-        assertTrue(out.stream().anyMatch(m -> m.contains("remote backups: 0")), "extra: " + out);
+        assertTrue(status.contains("remote backups: 0"), status);
     }
 
     @Test
@@ -304,7 +304,7 @@ class YabmCommandsTest {
         }
 
         @Override
-        public GraphResponse put(String url, String body, Map<String, String> headers) {
+        public GraphResponse put(String url, byte[] body, Map<String, String> headers) {
             return new GraphResponse(200, "{}");
         }
 
