@@ -19,6 +19,11 @@ import java.util.List;
  * @param onedriveFolder        For approot: sub-path inside the app folder; for drive:
  *                              absolute path below the drive root; for shared: display
  *                              name of a folder shared with the user
+ * @param backupPrefix          prefix for backup file names (default "yabm-")
+ * @param backupTimestampFormat timestamp part: "epoch" (default) or a Java
+ *                              date/time pattern such as "yyyy-MM-dd-HHmmss"
+ * @param backupTimezoneId      IANA zone id for the timestamp pattern, e.g.
+ *                              "UTC"; empty = the server's default zone
  */
 public record YabmConfig(
         int intervalMinutes,
@@ -31,7 +36,10 @@ public record YabmConfig(
         int compressLevel,
         String onedriveClientId,
         String onedriveStorage,
-        String onedriveFolder
+        String onedriveFolder,
+        String backupPrefix,
+        String backupTimestampFormat,
+        String backupTimezoneId
 ) {
     /**
      * Client ID of the shared community Azure app shipped with YABM. Users
@@ -45,5 +53,6 @@ public record YabmConfig(
 
     public static final YabmConfig DEFAULTS = new YabmConfig(
             60, true, Path.of("backups"), List.of("backups", "logs"),
-            true, true, 3, 6, DEFAULT_ONEDRIVE_CLIENT_ID, "approot", "");
+            true, true, 3, 6, DEFAULT_ONEDRIVE_CLIENT_ID, "approot", "",
+            "yabm-", "epoch", "");
 }
