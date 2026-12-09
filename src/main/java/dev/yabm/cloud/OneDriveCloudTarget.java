@@ -19,16 +19,30 @@ import java.util.function.Supplier;
 /**
  * OneDrive implementation of {@link CloudTarget} via Microsoft Graph.
  *
- * <p>Uploads use a resumable upload session with 5 MiB chunks. Remote
- * conflict behavior is {@code replace}, so retrying the same filename never
- * leaves duplicates. Files live in the app folder ({@code /me/drive/special/approot}),
- * matching the {@code Files.ReadWrite.AppFolder} scope.
+ * <p>Three storage modes are supported, selected by configuration:
+ * <ul>
+ *   <li>{@code approot} (default) — files live inside the app folder
+ *       ({@code /me/drive/special/approot}), with an optional sub-path.
+ *       Scope: {@code Files.ReadWrite.AppFolder}.</li>
+ *   <li>{@code drive} — files live under any absolute path in the user's
+ *       drive ({@code /me/drive/root:/...}). Scope: {@code Files.ReadWrite},
+ *       which is drive-wide by definition.</li>
+ *   <li>{@code shared} — files live in a folder shared with the user,
+ *       resolved via {@code /me/drive/sharedWithMe}. Scope:
+ *       {@code Files.ReadWrite}.</li>
+ * </ul>
+ *
+ * <p>Uploads use a resumable upload session with 5 MiB chunks. Conflict
+ * behavior is {@code replace}, so retrying the same filename never leaves
+ * duplicates. Non-shared target folders are created on demand.
  */
 public class OneDriveCloudTarget implements CloudTarget {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("yabm");
     static final int CHUNK_SIZE = 5 * 1024 * 1024;
-    private static final String GRAPH = "https://graph.microsoft.com/v1.0/me/drive/special/approot";
+    private static final String GRAPH = "https://graph.microsoft.com/v1.0";
+    private static final String APPROOT = GRAPH + "/me/drive/special/approot";
+    private static final String DRIVE_ROOT = GRAPH + "/me/drive/root";
 
     private final GraphTransport transport;
     private final TokenStore tokenStore;
@@ -36,20 +50,36 @@ public class OneDriveCloudTarget implements CloudTarget {
     private final Supplier<TokenPair> tokenSupplier;
     private final int defaultKeep;
     private final String clientId;
+    private final String storageMode;
+    private final String folder;
+
+    private volatile SharedLoc sharedLoc;
 
     public OneDriveCloudTarget(GraphTransport transport, TokenStore tokenStore, Path tokenPath,
-                               Supplier<TokenPair> tokenSupplier, int defaultKeep) {
-        this(transport, tokenStore, tokenPath, tokenSupplier, defaultKeep, "");
-    }
-
-    public OneDriveCloudTarget(GraphTransport transport, TokenStore tokenStore, Path tokenPath,
-                               Supplier<TokenPair> tokenSupplier, int defaultKeep, String clientId) {
+                               Supplier<TokenPair> tokenSupplier, int defaultKeep, String clientId,
+                               String storageMode, String folder) {
         this.transport = transport;
         this.tokenStore = tokenStore;
         this.tokenPath = tokenPath;
         this.tokenSupplier = tokenSupplier;
         this.defaultKeep = defaultKeep;
         this.clientId = clientId;
+        this.storageMode = storageMode == null || storageMode.isBlank() ? "approot" : storageMode;
+        this.folder = folder == null ? "" : folder;
+        this.sharedLoc = null;
+    }
+
+    public String storageMode() {
+        return storageMode;
+    }
+
+    public String folder() {
+        return folder;
+    }
+
+    /** Human-readable target label, e.g. "drive/Documents/Minecraft". */
+    public String targetLabel() {
+        return storageMode + "/" + folder;
     }
 
     @Override
@@ -60,11 +90,12 @@ public class OneDriveCloudTarget implements CloudTarget {
             return false;
         }
         try {
+            ensureFolderTree(token);
             long size = Files.size(localFile);
             String body = "{\"item\":{\"@microsoft.graph.conflictBehavior\":\"replace\"}}";
             GraphResponse session = transport.post(
-                    GRAPH + ":/" + encodePath(remoteName) + ":/createUploadSession",
-                    body, Map.of("Authorization", "Bearer " + token.accessToken(),
+                    uploadSessionUrl(remoteName), body,
+                    Map.of("Authorization", "Bearer " + token.accessToken(),
                             "Content-Type", "application/json"));
             if (!session.ok()) {
                 LOGGER.warn("Upload session failed for {}: HTTP {}", remoteName, session.statusCode());
@@ -98,7 +129,7 @@ public class OneDriveCloudTarget implements CloudTarget {
                     offset += read;
                 }
             }
-            LOGGER.info("Uploaded {} to OneDrive app folder", remoteName);
+            LOGGER.info("Uploaded {} to OneDrive ({})", remoteName, targetLabel());
             return true;
         } catch (Exception e) {
             LOGGER.warn("Upload of {} failed: {}", remoteName, e.getMessage());
@@ -116,7 +147,7 @@ public class OneDriveCloudTarget implements CloudTarget {
         if (id == null) {
             return;
         }
-        transport.delete(GRAPH + "/items/" + id,
+        transport.delete(deleteUrl(id),
                 Map.of("Authorization", "Bearer " + token.accessToken()));
     }
 
@@ -127,12 +158,15 @@ public class OneDriveCloudTarget implements CloudTarget {
             return List.of();
         }
         List<String> names = new ArrayList<>();
-        String url = GRAPH + "/children?$select=name,id&$top=200";
+        String url = childrenUrl();
+        if (url == null) {
+            return List.of();
+        }
         while (url != null) {
             GraphResponse res = transport.get(url,
                     Map.of("Authorization", "Bearer " + token.accessToken()));
             if (!res.ok()) {
-                LOGGER.warn("Listing app folder failed: HTTP {}", res.statusCode());
+                LOGGER.warn("Listing OneDrive target failed: HTTP {}", res.statusCode());
                 break;
             }
             JsonObject page = JsonParser.parseString(res.body()).getAsJsonObject();
@@ -170,8 +204,124 @@ public class OneDriveCloudTarget implements CloudTarget {
         return Long.MIN_VALUE;
     }
 
+    /** The URL listing children of the configured target folder; null if unresolvable. */
+    private String childrenUrl() {
+        if ("shared".equals(storageMode)) {
+            SharedLoc loc = resolveSharedLoc();
+            return loc == null ? null : GRAPH + "/drives/" + loc.driveId()
+                    + "/items/" + loc.itemId() + ":/children?$select=name,id&$top=200";
+        }
+        String base = "drive".equals(storageMode) ? DRIVE_ROOT : APPROOT;
+        return base + ":/" + (folder.isEmpty() ? "" : encodePath(folder) + ":/")
+                + "children?$select=name,id&$top=200";
+    }
+
+    private String uploadSessionUrl(String remoteName) {
+        if ("shared".equals(storageMode)) {
+            SharedLoc loc = resolveSharedLoc();
+            if (loc == null) {
+                throw new IllegalStateException("Shared folder not found: " + folder);
+            }
+            return GRAPH + "/drives/" + loc.driveId() + "/items/" + loc.itemId()
+                    + ":/" + encodePath(remoteName) + ":/createUploadSession";
+        }
+        String base = "drive".equals(storageMode) ? DRIVE_ROOT : APPROOT;
+        return base + ":/" + (folder.isEmpty() ? "" : encodePath(folder) + "/")
+                + encodePath(remoteName) + ":/createUploadSession";
+    }
+
+    private String deleteUrl(String itemId) {
+        if ("shared".equals(storageMode)) {
+            SharedLoc loc = resolveSharedLoc();
+            if (loc == null) {
+                return null;
+            }
+            return GRAPH + "/drives/" + loc.driveId() + "/items/" + itemId;
+        }
+        return GRAPH + "/me/drive/items/" + itemId;
+    }
+
+    /** Creates missing target folders for non-shared modes. */
+    private void ensureFolderTree(TokenPair token) {
+        if ("shared".equals(storageMode) || folder.isEmpty()) {
+            return;
+        }
+        String base = "drive".equals(storageMode) ? DRIVE_ROOT : APPROOT;
+        String[] segments = folder.split("/");
+        String prefix = "";
+        for (String segment : segments) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            String parentBase = base + (prefix.isEmpty() ? "" : ":/" + encodePath(prefix));
+            String probeUrl = parentBase + ":/children?$select=name,id&$top=1";
+            GraphResponse probe = transport.get(probeUrl,
+                    Map.of("Authorization", "Bearer " + token.accessToken()));
+            if (!probe.ok()) {
+                String createUrl = parentBase + ":/children";
+                String body = "{\"name\":\"" + segment + "\",\"folder\":{}}";
+                GraphResponse create = transport.post(createUrl, body,
+                        Map.of("Authorization", "Bearer " + token.accessToken(),
+                                "Content-Type", "application/json"));
+                if (!create.ok()) {
+                    LOGGER.warn("Could not create folder {}: HTTP {}", segment, create.statusCode());
+                }
+            }
+            prefix = prefix.isEmpty() ? segment : prefix + "/" + segment;
+        }
+    }
+
+    private record SharedLoc(String driveId, String itemId) {
+    }
+
+    private SharedLoc resolveSharedLoc() {
+        SharedLoc cached = sharedLoc;
+        if (cached != null) {
+            return cached;
+        }
+        TokenPair token = validToken();
+        if (token == null) {
+            return null;
+        }
+        try {
+            GraphResponse res = transport.get(GRAPH + "/me/drive/sharedWithMe?$select=id,remoteItem",
+                    Map.of("Authorization", "Bearer " + token.accessToken()));
+            if (!res.ok()) {
+                LOGGER.warn("sharedWithMe lookup failed: HTTP {}", res.statusCode());
+                return null;
+            }
+            JsonArray value = JsonParser.parseString(res.body()).getAsJsonObject()
+                    .getAsJsonArray("value");
+            List<String> available = new ArrayList<>();
+            for (var el : value) {
+                JsonObject o = el.getAsJsonObject();
+                JsonObject remote = o.has("remoteItem") ? o.getAsJsonObject("remoteItem") : null;
+                if (remote == null) {
+                    continue;
+                }
+                String name = remote.has("name") ? remote.get("name").getAsString() : "";
+                available.add(name);
+                if (folder.equalsIgnoreCase(name)) {
+                    String driveId = remote.getAsJsonObject("parentReference")
+                            .get("driveId").getAsString();
+                    String itemId = remote.get("id").getAsString();
+                    sharedLoc = new SharedLoc(driveId, itemId);
+                    return sharedLoc;
+                }
+            }
+            LOGGER.warn("Shared folder '{}' not found; available: {}", folder, available);
+            return null;
+        } catch (Exception e) {
+            LOGGER.warn("Could not resolve shared folder: {}", e.getMessage());
+            return null;
+        }
+    }
+
     private String remoteId(String remoteName, TokenPair token) {
-        String url = GRAPH + "/children?$select=name,id&$top=200";
+        String url = childrenUrl();
+        if (url == null) {
+            return null;
+        }
         Map<String, String> ids = new LinkedHashMap<>();
         while (url != null) {
             GraphResponse res = transport.get(url,

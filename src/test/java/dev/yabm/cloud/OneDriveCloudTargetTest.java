@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OneDriveCloudTargetTest {
 
+    private static final String GRAPH = "https://graph.microsoft.com/v1.0";
+
     @TempDir
     Path tmp;
 
@@ -38,8 +40,13 @@ class OneDriveCloudTargetTest {
     }
 
     private OneDriveCloudTarget target(List<String> remote) {
+        return target(remote, "approot", "");
+    }
+
+    private OneDriveCloudTarget target(List<String> remote, String storage, String folder) {
         transport.remoteNames = new ArrayList<>(remote);
-        return new OneDriveCloudTarget(transport, store, tokenPath, () -> token, 3);
+        return new OneDriveCloudTarget(transport, store, tokenPath, () -> token, 3,
+                "client-id", storage, folder);
     }
 
     @Test
@@ -108,8 +115,81 @@ class OneDriveCloudTargetTest {
     @Test
     void missingTokenReturnsFalse() {
         transport.remoteNames = new ArrayList<>();
-        OneDriveCloudTarget t = new OneDriveCloudTarget(transport, store, tokenPath, () -> null, 3);
+        OneDriveCloudTarget t = new OneDriveCloudTarget(transport, store, tokenPath, () -> null, 3,
+                "client-id", "approot", "");
         assertFalse(t.upload(zip, "yabm-1000.zip"));
+    }
+
+    @Test
+    void approotSubfolderTargetsAppFolderPath() {
+        OneDriveCloudTarget t = target(List.of(), "approot", "season2/backups");
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/me/drive/special/approot:/season2/backups/yabm-1000.zip:/createUploadSession")),
+                "upload session must target approot subfolder: " + transport.urls);
+    }
+
+    @Test
+    void driveModeTargetsDriveRootAndCreatesFolders() {
+        OneDriveCloudTarget t = target(List.of(), "drive", "Documents/Minecraft");
+        transport.children404.add(GRAPH + "/me/drive/root:/Documents:/children?$select=name,id&$top=1");
+
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/me/drive/root:/Documents/Minecraft/yabm-1000.zip:/createUploadSession")),
+                "upload session must target drive path: " + transport.urls);
+        assertTrue(transport.createdFolders.stream().anyMatch(f -> f.contains("\"name\":\"Minecraft\"")),
+                "missing drive folder should be created: " + transport.createdFolders);
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains("/me/drive/root:/children")),
+                "folder creation parent should be probed: " + transport.urls);
+    }
+
+    @Test
+    void sharedModeResolvesSharedWithMe() {
+        transport.sharedWithMeBody = """
+                {"value":[{"remoteItem":{"id":"sh1","name":"My SMP Backups",
+                 "parentReference":{"driveId":"d1"}}}]}
+                """;
+        OneDriveCloudTarget t = target(List.of(), "shared", "My SMP Backups");
+
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains("/me/drive/sharedWithMe")),
+                "shared folder must be resolved via sharedWithMe: " + transport.urls);
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/drives/d1/items/sh1:/yabm-1000.zip:/createUploadSession")),
+                "upload session must target the shared folder: " + transport.urls);
+
+        List<String> names = t.listRemoteNames();
+        assertEquals(List.of("yabm-1000.zip"), names);
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/drives/d1/items/sh1:/children")),
+                "children must be listed from the shared folder: " + transport.urls);
+
+        t.deleteRemote("yabm-1000.zip");
+        assertTrue(transport.deletedUrls.stream().anyMatch(u -> u.contains(
+                        "/drives/d1/items/id-yabm-1000.zip")),
+                "delete must target the shared drive item: " + transport.deletedUrls);
+    }
+
+    @Test
+    void sharedFolderMissingFailsGracefully() {
+        transport.sharedWithMeBody = """
+                {"value":[{"remoteItem":{"id":"sh9","name":"Other Folder",
+                 "parentReference":{"driveId":"d9"}}}]}
+                """;
+        OneDriveCloudTarget t = target(List.of(), "shared", "No Such Folder");
+        assertFalse(t.upload(zip, "yabm-1000.zip"));
+        assertTrue(t.listRemoteNames().isEmpty());
+    }
+
+    @Test
+    void targetLabelReflectsModeAndFolder() {
+        assertEquals("approot/", target(List.of()).targetLabel());
+        assertEquals("drive/Documents/Minecraft",
+                target(List.of(), "drive", "Documents/Minecraft").targetLabel());
+        assertEquals("shared/My SMP Backups",
+                target(List.of(), "shared", "My SMP Backups").targetLabel());
     }
 
     static class RecordingTransport implements GraphTransport {
@@ -120,19 +200,29 @@ class OneDriveCloudTargetTest {
         List<String> deleted = new ArrayList<>();
         List<String> deletedUrls = new ArrayList<>();
         List<String> listBodies = new ArrayList<>();
+        List<String> urls = new ArrayList<>();
+        List<String> createdFolders = new ArrayList<>();
+        java.util.Set<String> children404 = new java.util.HashSet<>();
+        String sharedWithMeBody = null;
         int getCalls = 0;
         boolean lastPutHadSession = false;
         String createSessionBody = "";
 
         public GraphResponse post(String url, String body, Map<String, String> headers) {
+            urls.add(url);
             if (url.contains("createUploadSession")) {
                 createSessionBody = body;
                 return new GraphResponse(200, "{\"uploadUrl\":\"https://upload.example/session-1\"}");
+            }
+            if (url.contains("children")) {
+                createdFolders.add(body);
+                return new GraphResponse(201, "{\"id\":\"folder-1\"}");
             }
             return new GraphResponse(200, "{}");
         }
 
         public GraphResponse put(String url, byte[] body, Map<String, String> headers) {
+            urls.add(url);
             lastPutHadSession = url.startsWith("https://upload.example/");
             putBodies.add(body);
             String range = headers.getOrDefault("Content-Range", "");
@@ -148,6 +238,13 @@ class OneDriveCloudTargetTest {
         }
 
         public GraphResponse get(String url, Map<String, String> headers) {
+            urls.add(url);
+            if (url.contains("sharedWithMe")) {
+                return new GraphResponse(200, sharedWithMeBody != null ? sharedWithMeBody : "{\"value\":[]}");
+            }
+            if (children404.contains(url)) {
+                return new GraphResponse(404, "{}");
+            }
             if (getCalls < listBodies.size()) {
                 return new GraphResponse(200, listBodies.get(getCalls++));
             }
@@ -168,6 +265,7 @@ class OneDriveCloudTargetTest {
         }
 
         public GraphResponse delete(String url, Map<String, String> headers) {
+            urls.add(url);
             deletedUrls.add(url);
             for (String name : new ArrayList<>(remoteNames)) {
                 String id = ids.getOrDefault(name, "id-" + name);

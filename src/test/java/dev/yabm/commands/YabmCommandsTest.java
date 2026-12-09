@@ -94,7 +94,7 @@ class YabmCommandsTest {
 
     private YabmConfig config(int interval, boolean playersOnly, boolean deleteLocal) {
         return new YabmConfig(interval, playersOnly, Path.of("backups"),
-                List.of("backups", "logs"), true, deleteLocal, 3, 6, "client-id");
+                List.of("backups", "logs"), true, deleteLocal, 3, 6, "client-id", "approot", "");
     }
 
     @Test
@@ -146,6 +146,7 @@ class YabmCommandsTest {
         assertTrue(status.contains("next run"), status);
         assertTrue(status.contains("interval: 60m"), status);
         assertTrue(status.contains("remote backups: 0"), status);
+        assertTrue(status.contains("target: approot/"), status);
     }
 
     @Test

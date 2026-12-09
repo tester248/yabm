@@ -49,7 +49,8 @@ public class YabmMod implements ModInitializer {
         TokenStore tokenStore = new TokenStore();
         CloudTarget cloud = new OneDriveCloudTarget(transport, tokenStore, tokenPath,
                 () -> tokenStore.load(tokenPath).orElse(null),
-                initialConfig.keepRemoteBackups(), initialConfig.onedriveClientId());
+                initialConfig.keepRemoteBackups(), initialConfig.onedriveClientId(),
+                initialConfig.onedriveStorage(), initialConfig.onedriveFolder());
 
         MinecraftServerProbe probe = new MinecraftServerProbe();
         MinecraftSaveCoordinator saveCoordinator = new MinecraftSaveCoordinator();

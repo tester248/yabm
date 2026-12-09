@@ -46,9 +46,36 @@ class ConfigManagerTest {
     void roundTripsFile() {
         Path p = tmp.resolve("round.json");
         YabmConfig in = new YabmConfig(120, false, Path.of("bk"), java.util.List.of("a", "b"),
-                true, false, 5, 9, "client-123");
+                true, false, 5, 9, "client-123", "drive", "Documents/Minecraft");
         new ConfigManager().save(p, in);
         assertEquals(in, new ConfigManager().load(p));
+    }
+
+    @Test
+    void parsesStorageModeAndFolder() throws Exception {
+        Path p = tmp.resolve("storage.json");
+        Files.writeString(p, """
+                {
+                  "onedriveStorage": "shared",
+                  "onedriveFolder": "My SMP Backups"
+                }
+                """);
+        YabmConfig cfg = new ConfigManager().load(p);
+        assertEquals("shared", cfg.onedriveStorage());
+        assertEquals("My SMP Backups", cfg.onedriveFolder());
+    }
+
+    @Test
+    void invalidStorageFallsBackToApproot() throws Exception {
+        Path p = tmp.resolve("badstorage.json");
+        Files.writeString(p, """
+                {
+                  "onedriveStorage": "floppy"
+                }
+                """);
+        YabmConfig cfg = new ConfigManager().load(p);
+        assertEquals("approot", cfg.onedriveStorage());
+        assertEquals("", cfg.onedriveFolder());
     }
 
     @Test

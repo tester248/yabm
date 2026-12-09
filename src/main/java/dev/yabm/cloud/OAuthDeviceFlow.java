@@ -20,16 +20,27 @@ public class OAuthDeviceFlow {
             "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
     private static final String TOKEN_URL =
             "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
-    private static final String SCOPE = "offline_access Files.ReadWrite.AppFolder";
+    private static final String SCOPE_APP_FOLDER = "offline_access Files.ReadWrite.AppFolder";
     private static final long POLL_TIMEOUT_MS = 15 * 60_000L;
     private static final long POLL_INTERVAL_MS = 5_000L;
+
+    /** The OAuth scope required for a given storage mode. */
+    public static String scopeFor(String storage) {
+        return ("drive".equals(storage) || "shared".equals(storage))
+                ? "offline_access Files.ReadWrite"
+                : SCOPE_APP_FOLDER;
+    }
 
     public record DeviceCodeSession(String deviceCode, String userCode, String verificationUri,
                                     int expiresInSeconds, int intervalSeconds) {
     }
 
     public DeviceCodeSession startDeviceCode(String clientId, GraphTransport transport) {
-        String body = "client_id=" + enc(clientId) + "&scope=" + enc(SCOPE);
+        return startDeviceCode(clientId, transport, SCOPE_APP_FOLDER);
+    }
+
+    public DeviceCodeSession startDeviceCode(String clientId, GraphTransport transport, String scope) {
+        String body = "client_id=" + enc(clientId) + "&scope=" + enc(scope);
         GraphResponse res = transport.post(DEVICE_CODE_URL, body,
                 Map.of("Content-Type", "application/x-www-form-urlencoded"));
         if (!res.ok()) {
