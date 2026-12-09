@@ -88,6 +88,15 @@ class OneDriveCloudTargetTest {
     }
 
     @Test
+    void pruneIgnoresForeignFiles() {
+        OneDriveCloudTarget t = target(List.of(
+                "yabm-1000.zip", "yabm-2000.zip", "yabm-3000.zip", "notes.txt"));
+        t.prune(2);
+        assertEquals(List.of("yabm-1000.zip"), transport.deleted);
+        assertTrue(transport.remoteNames.contains("notes.txt"), "foreign files must never be pruned");
+    }
+
+    @Test
     void deleteRemoteById() {
         transport.ids.put("yabm-1000.zip", "item-1");
         OneDriveCloudTarget t = target(List.of("yabm-1000.zip"));

@@ -146,7 +146,12 @@ public class OneDriveCloudTarget implements CloudTarget {
 
     /** Deletes the oldest remote archives beyond {@code keep}. */
     public void prune(int keep) {
-        List<String> names = new ArrayList<>(listRemoteNames());
+        List<String> names = new ArrayList<>();
+        for (String name : listRemoteNames()) {
+            if (epochOf(name) != Long.MIN_VALUE) {
+                names.add(name);
+            }
+        }
         names.sort(Comparator.comparingLong(OneDriveCloudTarget::epochOf).reversed());
         for (String old : names.subList(Math.min(keep, names.size()), names.size())) {
             deleteRemote(old);

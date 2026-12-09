@@ -141,6 +141,21 @@ class BackupRunnerTest {
         assertEquals(List.of("freeze", "archive", "resume"), saveCoord.events);
     }
 
+    @Test
+    void pruneIgnoresForeignRemoteFiles() throws Exception {
+        archiver.remoteName = "yabm-4000.zip";
+        cloud.remoteNames = new ArrayList<>(List.of(
+                "yabm-1000.zip", "yabm-2000.zip", "yabm-3000.zip", "notes.txt"));
+        cloud.uploadResult = true;
+
+        assertEquals(BackupRunner.Result.RAN, runner().run());
+
+        assertTrue(cloud.deleted.contains("yabm-1000.zip"), "oldest YABM archive pruned");
+        assertFalse(cloud.deleted.contains("notes.txt"), "foreign files are never pruned");
+        assertTrue(cloud.remoteNames.contains("notes.txt"));
+        assertEquals(3, cloud.remoteNames.stream().filter(n -> n.startsWith("yabm-")).count());
+    }
+
     private BackupJournal backupJournal() {
         return new BackupJournal();
     }
@@ -153,6 +168,9 @@ class BackupRunnerTest {
 
         public boolean upload(Path localFile, String remoteName) {
             uploaded.add(remoteName);
+            if (uploadResult && !remoteNames.contains(remoteName)) {
+                remoteNames.add(remoteName);
+            }
             return uploadResult;
         }
 

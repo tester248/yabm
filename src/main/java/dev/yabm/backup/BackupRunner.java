@@ -140,8 +140,13 @@ public class BackupRunner {
 
     private void pruneRemote(String justUploaded) {
         int keep = config.keepRemoteBackups();
-        List<String> names = new ArrayList<>(cloud.listRemoteNames());
-        if (!names.contains(justUploaded)) {
+        List<String> names = new ArrayList<>();
+        for (String name : cloud.listRemoteNames()) {
+            if (epochOf(name) != Long.MIN_VALUE) {
+                names.add(name);
+            }
+        }
+        if (epochOf(justUploaded) != Long.MIN_VALUE && !names.contains(justUploaded)) {
             names.add(justUploaded);
         }
         names.sort(Comparator.comparingLong(BackupRunner::epochOf).reversed());
