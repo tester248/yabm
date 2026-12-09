@@ -18,7 +18,7 @@ import java.util.zip.ZipOutputStream;
  * Streams the server directory into a plain ZIP archive, applying
  * {@link ExcludeMatcher} rules and a free-space guard.
  */
-public class ZipArchiver {
+public class ZipArchiver implements Archiver {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("yabm");
     private static final long MIN_FREE_BYTES = 100L * 1024 * 1024;
