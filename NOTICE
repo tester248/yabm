@@ -1,0 +1,17 @@
+# Contributing
+
+## Code style
+
+- Follow the conventions of the surrounding code.
+- All behavior changes ship with tests written first (TDD).
+
+## License
+
+YABM is licensed under the Apache License, Version 2.0. See LICENSE.
+
+## Attribution
+
+This project reuses design patterns from SimpleBackups
+(https://github.com/ChaoticTrials/SimpleBackups) and its Fabric port
+(https://github.com/GaBoron/SimpleBackups-Fabric), both Apache-2.0.
+See LICENSE for the full license text.
