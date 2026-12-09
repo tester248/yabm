@@ -1,0 +1,62 @@
+{
+  // How often scheduled backups run, in minutes (minimum 1).
+  "intervalMinutes": 60,
+
+  // Only run scheduled backups while at least one player is online.
+  // Force a backup anytime with: /yabm backup now --force
+  "onlyWhenPlayersOnline": true,
+
+  // Directory for local archives, relative to the server root. The ZIPs
+  // are written here first, then uploaded, then deleted if
+  // "deleteLocalAfterUpload" is true.
+  "backupDirectory": "backups",
+
+  // Relative paths or directory names to exclude from every archive. The
+  // OAuth token, the pending-upload journal and the scheduler marker are
+  // always excluded automatically and do not need listing here.
+  "excludePaths": ["backups", "logs"],
+
+  // Upload archives to OneDrive after creation. Set to false to keep only
+  // local ZIPs (useful for offline servers or testing).
+  "uploadToOnedrive": true,
+
+  // Delete the local ZIP after a confirmed upload. Only happens after the
+  // cloud reports success, so a failed upload never loses the file.
+  "deleteLocalAfterUpload": true,
+
+  // How many archives to keep in OneDrive (minimum 1). The oldest are
+  // deleted after each successful upload. Size this so N x ZIP size fits
+  // your OneDrive quota (default 3 suits ~1-1.5 GB ZIPs on a 5 GB plan).
+  "keepRemoteBackups": 3,
+
+  // ZIP compression level 0-9 (0 = store, 6 = default, 9 = smallest).
+  "compressLevel": 6,
+
+  // Azure app client ID for OneDrive OAuth. The community app ID is
+  // pre-filled; you normally never need to change this. To run your own
+  // registration, create one at portal.azure.com (personal accounts,
+  // public client flow enabled, delegated scope Files.ReadWrite.AppFolder)
+  // and put its client ID here.
+  "onedriveClientId": "f413499a-13b7-493a-82a1-531618a877bf",
+
+  // Where uploads land:
+  //   "approot" (default) - the mod's own folder in your drive (Apps/YABM).
+  //                          Narrowest permission (Files.ReadWrite.AppFolder).
+  //   "drive"             - any folder in your drive, e.g.
+  //                          "Documents/Minecraft" in onedriveFolder.
+  //                          Requires the broader Files.ReadWrite scope.
+  //   "shared"            - a folder someone shared with you; put its
+  //                          display name in onedriveFolder.
+  //                          Requires the broader Files.ReadWrite scope.
+  // Switching modes requires a restart and re-linking (/yabm unlink then
+  // /yabm link) to re-consent the wider scope.
+  "onedriveStorage": "approot",
+
+  // Folder name/path for the storage mode above:
+  //   approot: sub-path inside the app folder, e.g. "backups/season2"
+  //            (created automatically).
+  //   drive:   absolute path below your drive root, e.g. "Documents/Minecraft"
+  //            (created automatically).
+  //   shared:  display name of the shared folder, e.g. "My SMP Backups".
+  "onedriveFolder": ""
+}
