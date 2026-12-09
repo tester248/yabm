@@ -112,10 +112,34 @@ token or your files.
 | `keepRemoteBackups` | 3 | Max archives kept in OneDrive (≥ 1); oldest are pruned |
 | `compressLevel` | 6 | ZIP compression level (0–9) |
 | `onedriveClientId` | community app | Azure app client ID ("" = not configured) |
+| `onedriveStorage` | `approot` | OneDrive target: `approot` (app folder), `drive` (any folder), `shared` (shared with you) |
+| `onedriveFolder` | `""` | `approot`: sub-path inside the app folder; `drive`: absolute path below the drive root; `shared`: display name of a shared folder |
 
 `/yabm reload` applies interval, gate, exclusions, upload/delete flags and
-keep-N immediately. Changing `onedriveClientId` requires a server restart
-because the token was issued for the old app.
+keep-N immediately. Changing `onedriveClientId`, `onedriveStorage`, or
+`onedriveFolder` requires a server restart (the OneDrive target is bound at
+startup; `/yabm reload` warns about this).
+
+### OneDrive target folders
+
+The `onedriveStorage` mode chooses where uploads land:
+
+- **`approot` (default)** — inside the app folder (`Apps/YABM`). Set
+  `onedriveFolder` to a sub-path such as `backups/season2`; folders are
+  created automatically. Scope stays `Files.ReadWrite.AppFolder` — the
+  narrowest option.
+- **`drive`** — any absolute path in your drive, e.g.
+  `onedriveFolder: "Documents/Minecraft"` (created automatically). This
+  requires the broader `Files.ReadWrite` scope.
+- **`shared`** — a folder someone shared with you; set `onedriveFolder` to
+  its display name, e.g. `"My SMP Backups"`. Requires `Files.ReadWrite`.
+
+Switching to `drive` or `shared` changes the OAuth scope, so re-run
+`/yabm unlink` then `/yabm link` to re-consent. The mod still only deletes
+`yabm-*.zip` files in that folder and never touches anything else, but the
+token has drive-wide capability in these modes — accept that risk deliberately.
+
+`/yabm status` shows the resolved target (e.g. `target: drives/Documents/Minecraft`).
 
 A whole-server ZIP is roughly the size of the server directory (world, mods,
 libraries). Size `keepRemoteBackups` so that N × ZIP size fits your OneDrive

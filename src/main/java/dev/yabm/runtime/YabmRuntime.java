@@ -137,16 +137,18 @@ public class YabmRuntime {
         if (clientId == null || clientId.isBlank()) {
             return "Set onedriveClientId in config/yabm.json first (see README).";
         }
+        String scope = OAuthDeviceFlow.scopeFor(config.onedriveStorage());
+        String target = config.onedriveStorage() + "/" + config.onedriveFolder();
         backgroundTasks.accept(() -> {
             try {
                 OAuthDeviceFlow.DeviceCodeSession session =
-                        oauth.startDeviceCode(clientId, transport);
+                        oauth.startDeviceCode(clientId, transport, scope);
                 out.accept("To link OneDrive, open " + session.verificationUri()
                         + " and enter code " + session.userCode());
                 TokenPair token = oauth.pollForToken(clientId, session, transport);
                 tokenStore.save(tokenPath, token);
-                out.accept("OneDrive linked; token saved.");
-                LOGGER.info("OneDrive account linked");
+                out.accept("OneDrive linked; token saved. Target: " + target);
+                LOGGER.info("OneDrive account linked (target {})", target);
             } catch (Exception e) {
                 out.accept("OneDrive link failed: " + e.getMessage());
                 LOGGER.warn("OneDrive link failed: {}", e.getMessage());
@@ -196,6 +198,7 @@ public class YabmRuntime {
                 + ", linked: " + linked
                 + ", remote backups: " + (cachedRemote < 0 ? "unknown" : cachedRemote)
                 + " (keep " + cfg.keepRemoteBackups() + ")"
+                + ", target: " + cfg.onedriveStorage() + "/" + cfg.onedriveFolder()
                 + ", upload: " + cfg.uploadToOnedrive()
                 + ", delete local after upload: " + cfg.deleteLocalAfterUpload();
     }
@@ -215,13 +218,16 @@ public class YabmRuntime {
         }
         YabmConfig fresh = configManager.load(configPath);
         long last = scheduler.lastRunAt();
+        boolean targetChanged = !fresh.onedriveStorage().equals(config.onedriveStorage())
+                || !fresh.onedriveFolder().equals(config.onedriveFolder());
         this.config = fresh;
         this.scheduler = new BackupScheduler(fresh, probe, last);
         rebuildRunner();
         LOGGER.info("Reloaded config: interval {}m, keep {}", fresh.intervalMinutes(),
                 fresh.keepRemoteBackups());
         return "Reloaded config: interval " + fresh.intervalMinutes() + "m, keep remote "
-                + fresh.keepRemoteBackups() + ", upload " + fresh.uploadToOnedrive();
+                + fresh.keepRemoteBackups() + ", upload " + fresh.uploadToOnedrive()
+                + (targetChanged ? " — restart required for the new OneDrive target" : "");
     }
 
     private void rebuildRunner() {

@@ -15,6 +15,10 @@ import java.util.List;
  * @param keepRemoteBackups     maximum archives kept in OneDrive (>= 1)
  * @param compressLevel         ZIP compression level 0-9
  * @param onedriveClientId      Azure app client ID for OneDrive OAuth
+ * @param onedriveStorage       OneDrive target: "approot" (default), "drive", or "shared"
+ * @param onedriveFolder        For approot: sub-path inside the app folder; for drive:
+ *                              absolute path below the drive root; for shared: display
+ *                              name of a folder shared with the user
  */
 public record YabmConfig(
         int intervalMinutes,
@@ -25,7 +29,9 @@ public record YabmConfig(
         boolean deleteLocalAfterUpload,
         int keepRemoteBackups,
         int compressLevel,
-        String onedriveClientId
+        String onedriveClientId,
+        String onedriveStorage,
+        String onedriveFolder
 ) {
     /**
      * Client ID of the shared community Azure app shipped with YABM. Users
@@ -39,5 +45,5 @@ public record YabmConfig(
 
     public static final YabmConfig DEFAULTS = new YabmConfig(
             60, true, Path.of("backups"), List.of("backups", "logs"),
-            true, true, 3, 6, DEFAULT_ONEDRIVE_CLIENT_ID);
+            true, true, 3, 6, DEFAULT_ONEDRIVE_CLIENT_ID, "approot", "");
 }
