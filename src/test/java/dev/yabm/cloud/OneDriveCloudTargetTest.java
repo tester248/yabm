@@ -1,0 +1,169 @@
+package dev.yabm.cloud;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class OneDriveCloudTargetTest {
+
+    @TempDir
+    Path tmp;
+
+    Path zip;
+    RecordingTransport transport;
+    TokenPair token;
+    TokenStore store;
+    Path tokenPath;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        zip = tmp.resolve("yabm-1000.zip");
+        Files.write(zip, new byte[11 * 1024 * 1024]); // 11 MiB -> 3 chunks of 5 MiB
+        transport = new RecordingTransport();
+        tokenPath = tmp.resolve("token.json");
+        store = new TokenStore();
+        token = new TokenPair("at", "rt", Long.MAX_VALUE);
+        store.save(tokenPath, token);
+    }
+
+    private OneDriveCloudTarget target(List<String> remote) {
+        transport.remoteNames = new ArrayList<>(remote);
+        return new OneDriveCloudTarget(transport, store, tokenPath, () -> token, 3);
+    }
+
+    @Test
+    void uploadSplitsIntoChunksAndCompletes() {
+        OneDriveCloudTarget t = target(List.of());
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+
+        assertEquals(List.of("0-5242879", "5242880-10485759", "10485760-11534335"),
+                transport.putRanges);
+        assertTrue(transport.putRanges.size() < 2 || transport.lastPutHadSession, "chunks go to session URL");
+        assertTrue(transport.remoteNames.contains("yabm-1000.zip"));
+    }
+
+    @Test
+    void conflictReplaceDoesNotDuplicate() {
+        OneDriveCloudTarget t = target(List.of("yabm-1000.zip"));
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+        assertEquals(1, transport.remoteNames.stream().filter(n -> n.equals("yabm-1000.zip")).count());
+        assertTrue(transport.createSessionBody.contains("replace"));
+    }
+
+    @Test
+    void listParsesPagedChildren() {
+        transport.listBodies.add("""
+                {"value":[{"name":"yabm-1.zip","id":"i1"},{"name":"yabm-2.zip","id":"i2"}],
+                 "@odata.nextLink":"https://graph.microsoft.com/next"}
+                """);
+        transport.listBodies.add("""
+                {"value":[{"name":"yabm-3.zip","id":"i3"}]}
+                """);
+        OneDriveCloudTarget t = target(List.of());
+        List<String> names = t.listRemoteNames();
+        assertEquals(List.of("yabm-1.zip", "yabm-2.zip", "yabm-3.zip"), names);
+        assertEquals(2, transport.getCalls);
+    }
+
+    @Test
+    void pruneKeepsNewestN() {
+        OneDriveCloudTarget t = target(List.of(
+                "yabm-1000.zip", "yabm-2000.zip", "yabm-3000.zip", "yabm-4000.zip", "yabm-5000.zip"));
+        t.prune(3);
+        assertEquals(List.of("yabm-2000.zip", "yabm-1000.zip"), transport.deleted);
+        assertEquals(List.of("yabm-3000.zip", "yabm-4000.zip", "yabm-5000.zip"), transport.remoteNames);
+    }
+
+    @Test
+    void deleteRemoteById() {
+        transport.ids.put("yabm-1000.zip", "item-1");
+        OneDriveCloudTarget t = target(List.of("yabm-1000.zip"));
+        t.deleteRemote("yabm-1000.zip");
+        assertTrue(transport.deletedUrls.stream().anyMatch(u -> u.contains("item-1")));
+        assertFalse(transport.remoteNames.contains("yabm-1000.zip"));
+    }
+
+    @Test
+    void missingTokenReturnsFalse() {
+        transport.remoteNames = new ArrayList<>();
+        OneDriveCloudTarget t = new OneDriveCloudTarget(transport, store, tokenPath, () -> null, 3);
+        assertFalse(t.upload(zip, "yabm-1000.zip"));
+    }
+
+    static class RecordingTransport implements GraphTransport {
+        List<String> remoteNames = new ArrayList<>();
+        Map<String, String> ids = new HashMap<>();
+        List<String> putRanges = new ArrayList<>();
+        List<String> deleted = new ArrayList<>();
+        List<String> deletedUrls = new ArrayList<>();
+        List<String> listBodies = new ArrayList<>();
+        int getCalls = 0;
+        boolean lastPutHadSession = false;
+        String createSessionBody = "";
+
+        public GraphResponse post(String url, String body, Map<String, String> headers) {
+            if (url.contains("createUploadSession")) {
+                createSessionBody = body;
+                return new GraphResponse(200, "{\"uploadUrl\":\"https://upload.example/session-1\"}");
+            }
+            return new GraphResponse(200, "{}");
+        }
+
+        public GraphResponse put(String url, String body, Map<String, String> headers) {
+            lastPutHadSession = url.startsWith("https://upload.example/");
+            String range = headers.getOrDefault("Content-Range", "");
+            putRanges.add(range.replaceAll("bytes (\\d+-\\d+)/.*", "$1"));
+            if (putRanges.size() == 3) {
+                String name = "yabm-1000.zip";
+                remoteNames.remove(name);
+                remoteNames.add(name);
+                ids.put(name, "id-" + name);
+                return new GraphResponse(201, "{\"id\":\"id-" + name + "\"}");
+            }
+            return new GraphResponse(202, "{}");
+        }
+
+        public GraphResponse get(String url, Map<String, String> headers) {
+            if (getCalls < listBodies.size()) {
+                return new GraphResponse(200, listBodies.get(getCalls++));
+            }
+            // Synthesize a single page from remoteNames so list/prune/delete flows work.
+            StringBuilder sb = new StringBuilder("{\"value\":[");
+            boolean first = true;
+            for (String name : remoteNames) {
+                if (!first) {
+                    sb.append(',');
+                }
+                first = false;
+                sb.append("{\"name\":\"").append(name)
+                        .append("\",\"id\":\"").append(ids.getOrDefault(name, "id-" + name)).append("\"}");
+            }
+            sb.append("]}");
+            getCalls++;
+            return new GraphResponse(200, sb.toString());
+        }
+
+        public GraphResponse delete(String url, Map<String, String> headers) {
+            deletedUrls.add(url);
+            for (String name : new ArrayList<>(remoteNames)) {
+                String id = ids.getOrDefault(name, "id-" + name);
+                if (url.contains(id)) {
+                    remoteNames.remove(name);
+                    deleted.add(name);
+                }
+            }
+            return new GraphResponse(204, "");
+        }
+    }
+}
