@@ -114,6 +114,9 @@ token or your files.
 | `onedriveClientId` | community app | Azure app client ID ("" = not configured) |
 | `onedriveStorage` | `approot` | OneDrive target: `approot` (app folder), `drive` (any folder), `shared` (shared with you) |
 | `onedriveFolder` | `""` | `approot`: sub-path inside the app folder; `drive`: absolute path below the drive root; `shared`: display name of a shared folder |
+| `backupPrefix` | `yabm-` | Prefix of backup file names |
+| `backupTimestampFormat` | `epoch` | `epoch` or a Java date/time pattern (e.g. `yyyy-MM-dd-HHmmss`) |
+| `backupTimezoneId` | `""` | IANA zone id for the timestamp pattern; empty = server zone |
 
 `/yabm reload` applies interval, gate, exclusions, upload/delete flags and
 keep-N immediately. Changing `onedriveClientId`, `onedriveStorage`, or
@@ -139,7 +142,34 @@ Switching to `drive` or `shared` changes the OAuth scope, so re-run
 `yabm-*.zip` files in that folder and never touches anything else, but the
 token has drive-wide capability in these modes — accept that risk deliberately.
 
-`/yabm status` shows the resolved target (e.g. `target: drives/Documents/Minecraft`).
+`/yabm status` shows the resolved target (e.g. `target: drives/Documents/Minecraft`)
+and the active naming scheme (e.g. `naming: yabm-<epoch>.zip`).
+
+## Backup file naming
+
+Names follow `<backupPrefix><timestamp>.zip`. The timestamp is either the
+epoch milliseconds (`backupTimestampFormat: "epoch"`) or any Java date/time
+pattern — the same letters as SimpleDateFormat, e.g. `yyyy-MM-dd-HHmmss`
+(also `HH`, `mm`, `ss`, `SSS`, `yyyy`, `MM`, `dd`, `z`, ...). Examples with
+`backupPrefix: "ctslts-"`:
+
+| Format | Example filename |
+|---|---|
+| `epoch` (default) | `ctslts-1796850000000.zip` |
+| `yyyy-MM-dd-HHmmss` | `ctslts-2026-12-09-213000.zip` |
+| `yyyyMMdd'-b'HHmm` | `ctslts-20261209-b2130.zip` |
+
+Notes:
+
+- Use at least minute/second precision: two backups in the same unit would
+  produce the same name, and the cloud's replace-conflict would overwrite the
+  older one. If a name already exists locally, a numeric suffix (`-2`) is
+  added automatically.
+- Retention pruning sorts by the timestamp portion, so any parseable,
+  monotonic pattern works. Files that don't match your naming scheme are
+  never deleted.
+- `backupTimezoneId` shifts the rendered time (IANA id such as `UTC` or
+  `America/New_York`), matching DriveBackupV2's timezone option.
 
 A whole-server ZIP is roughly the size of the server directory (world, mods,
 libraries). Size `keepRemoteBackups` so that N × ZIP size fits your OneDrive

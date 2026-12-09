@@ -58,5 +58,23 @@
   //   drive:   absolute path below your drive root, e.g. "Documents/Minecraft"
   //            (created automatically).
   //   shared:  display name of the shared folder, e.g. "My SMP Backups".
-  "onedriveFolder": ""
+  "onedriveFolder": "",
+
+  // Prefix of every backup file name. Default "yabm-" yields names like
+  // yabm-1796850000000.zip. Change to brand your archives, e.g. "ctslts-".
+  "backupPrefix": "yabm-",
+
+  // Timestamp part of backup file names:
+  //   "epoch" (default) - the server's epoch milliseconds; always unique
+  //                        and sortable.
+  //   Otherwise any Java date/time pattern, e.g. "yyyy-MM-dd-HHmmss" for
+  //   names like "yabm-2026-12-09-213000.zip". Use at least minute or
+  //   second precision so backups within the same unit don't overwrite
+  //   each other.
+  "backupTimestampFormat": "epoch",
+
+  // Timezone for the timestamp pattern above: an IANA zone id such as
+  // "UTC", "America/New_York", "Europe/Paris". Empty = the server's
+  // default zone.
+  "backupTimezoneId": ""
 }

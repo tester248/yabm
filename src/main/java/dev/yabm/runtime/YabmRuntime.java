@@ -199,6 +199,7 @@ public class YabmRuntime {
                 + ", remote backups: " + (cachedRemote < 0 ? "unknown" : cachedRemote)
                 + " (keep " + cfg.keepRemoteBackups() + ")"
                 + ", target: " + cfg.onedriveStorage() + "/" + cfg.onedriveFolder()
+                + ", naming: " + cfg.backupPrefix() + "<" + cfg.backupTimestampFormat() + ">.zip"
                 + ", upload: " + cfg.uploadToOnedrive()
                 + ", delete local after upload: " + cfg.deleteLocalAfterUpload();
     }
