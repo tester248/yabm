@@ -15,6 +15,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+          cache: gradle
       - name: Build
         run: ./gradlew build
       - name: Upload jar
@@ -37,6 +38,7 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/*.jar \
             --title "YABM ${GITHUB_REF_NAME}" \
