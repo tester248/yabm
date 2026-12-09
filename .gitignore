@@ -23,3 +23,6 @@ Thumbs.db
 # Local / scratch
 *.log
 backups/
+
+# Worktrees
+.worktrees/
