@@ -5,11 +5,14 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.stream.JsonReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,6 +23,7 @@ import java.util.List;
 public class ConfigManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("yabm");
+    private static final String DEFAULT_TEMPLATE = "/yabm-config-default.json";
 
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
@@ -29,12 +33,33 @@ public class ConfigManager {
                 LOGGER.warn("Config {} missing; using defaults", configPath);
                 return YabmConfig.DEFAULTS;
             }
-            String text = Files.readString(configPath);
-            JsonObject root = JsonParser.parseString(text).getAsJsonObject();
-            return parse(root);
+            try (JsonReader reader = new JsonReader(Files.newBufferedReader(configPath))) {
+                reader.setLenient(true); // allow // and /* */ comments in the template
+                JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+                return parse(root);
+            }
         } catch (Exception e) {
             LOGGER.warn("Config {} unreadable; using defaults: {}", configPath, e.getMessage());
             return YabmConfig.DEFAULTS;
+        }
+    }
+
+    /**
+     * Writes the commented default config template (bundled resource) to
+     * {@code configPath}, replacing an existing file if present. This is
+     * used on first run so users get inline guidance for every field.
+     */
+    public void writeDefaultConfig(Path configPath) {
+        try (InputStream in = getClass().getResourceAsStream(DEFAULT_TEMPLATE)) {
+            if (in == null) {
+                LOGGER.error("Bundled default config template {} missing", DEFAULT_TEMPLATE);
+                return;
+            }
+            Files.createDirectories(configPath.getParent());
+            Files.copy(in, configPath, StandardCopyOption.REPLACE_EXISTING);
+            LOGGER.info("Wrote default config {}", configPath);
+        } catch (Exception e) {
+            LOGGER.error("Failed to write default config {}: {}", configPath, e.getMessage());
         }
     }
 

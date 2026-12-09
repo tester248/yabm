@@ -92,7 +92,7 @@ public class YabmRuntime {
         boolean created = !Files.isRegularFile(this.configPath);
         this.config = configManager.load(this.configPath);
         if (created) {
-            configManager.save(this.configPath, this.config);
+            configManager.writeDefaultConfig(this.configPath);
         }
         this.scheduler = new BackupScheduler(this.config, probe, loadLastRunAt());
         rebuildRunner();
@@ -228,6 +228,22 @@ public class YabmRuntime {
         return "Reloaded config: interval " + fresh.intervalMinutes() + "m, keep remote "
                 + fresh.keepRemoteBackups() + ", upload " + fresh.uploadToOnedrive()
                 + (targetChanged ? " — restart required for the new OneDrive target" : "");
+    }
+
+    /** Returns a non-null startup hint when OneDrive uploads are configured but not ready. */
+    public String oneDriveStartupHint() {
+        if (!config.uploadToOnedrive()) {
+            return null;
+        }
+        if (config.onedriveClientId().isBlank()) {
+            return "uploadToOnedrive is enabled but onedriveClientId is empty; "
+                    + "set it in config/yabm.json first.";
+        }
+        if (tokenStore.load(tokenPath).isEmpty()) {
+            return "OneDrive is not linked yet. Run /yabm link in the console or chat, "
+                    + "open the printed URL, and enter the code to enable cloud backups.";
+        }
+        return null;
     }
 
     private void rebuildRunner() {
