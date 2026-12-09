@@ -17,9 +17,9 @@ public class OAuthDeviceFlow {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("yabm");
     private static final String DEVICE_CODE_URL =
-            "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode";
+            "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
     private static final String TOKEN_URL =
-            "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+            "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
     private static final String SCOPE = "offline_access Files.ReadWrite.AppFolder";
     private static final long POLL_TIMEOUT_MS = 15 * 60_000L;
     private static final long POLL_INTERVAL_MS = 5_000L;

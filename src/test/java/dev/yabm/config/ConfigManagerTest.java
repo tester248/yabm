@@ -50,4 +50,9 @@ class ConfigManagerTest {
         new ConfigManager().save(p, in);
         assertEquals(in, new ConfigManager().load(p));
     }
+
+    @Test
+    void defaultClientIdIsDrawnFromConstant() {
+        assertEquals(YabmConfig.DEFAULT_ONEDRIVE_CLIENT_ID, YabmConfig.DEFAULTS.onedriveClientId());
+    }
 }
