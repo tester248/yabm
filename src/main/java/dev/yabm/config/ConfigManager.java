@@ -63,6 +63,19 @@ public class ConfigManager {
         int keep = intOf(root, "keepRemoteBackups", YabmConfig.DEFAULTS.keepRemoteBackups());
         int level = intOf(root, "compressLevel", YabmConfig.DEFAULTS.compressLevel());
         String clientId = stringOf(root, "onedriveClientId", YabmConfig.DEFAULTS.onedriveClientId());
+        String storage = stringOf(root, "onedriveStorage", YabmConfig.DEFAULTS.onedriveStorage());
+        if (!storage.equals("approot") && !storage.equals("drive") && !storage.equals("shared")) {
+            LOGGER.warn("Invalid onedriveStorage '{}'; using approot", storage);
+            storage = "approot";
+        }
+        String folder = stringOf(root, "onedriveFolder", YabmConfig.DEFAULTS.onedriveFolder())
+                .replace('\\', '/');
+        while (folder.startsWith("/")) {
+            folder = folder.substring(1);
+        }
+        while (folder.endsWith("/")) {
+            folder = folder.substring(0, folder.length() - 1);
+        }
 
         return new YabmConfig(
                 Math.max(1, interval),
@@ -73,7 +86,9 @@ public class ConfigManager {
                 deleteLocal,
                 Math.max(1, keep),
                 Math.min(9, Math.max(0, level)),
-                clientId
+                clientId,
+                storage,
+                folder
         );
     }
 
@@ -88,6 +103,8 @@ public class ConfigManager {
         o.addProperty("keepRemoteBackups", cfg.keepRemoteBackups());
         o.addProperty("compressLevel", cfg.compressLevel());
         o.addProperty("onedriveClientId", cfg.onedriveClientId());
+        o.addProperty("onedriveStorage", cfg.onedriveStorage());
+        o.addProperty("onedriveFolder", cfg.onedriveFolder());
         return o;
     }
 
