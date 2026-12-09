@@ -1,0 +1,25 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Fabric Loom
+run/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+classes/
+bin/
+out/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local / scratch
+*.log
+backups/
