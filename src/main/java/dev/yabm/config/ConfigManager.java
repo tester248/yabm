@@ -1,0 +1,114 @@
+package dev.yabm.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Loads and saves {@link YabmConfig} as JSON.
+ * Missing or malformed files fall back to {@link YabmConfig#DEFAULTS} with a warning.
+ */
+public class ConfigManager {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("yabm");
+
+    private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
+
+    public YabmConfig load(Path configPath) {
+        try {
+            if (!Files.isRegularFile(configPath)) {
+                LOGGER.warn("Config {} missing; using defaults", configPath);
+                return YabmConfig.DEFAULTS;
+            }
+            String text = Files.readString(configPath);
+            JsonObject root = JsonParser.parseString(text).getAsJsonObject();
+            return parse(root);
+        } catch (Exception e) {
+            LOGGER.warn("Config {} unreadable; using defaults: {}", configPath, e.getMessage());
+            return YabmConfig.DEFAULTS;
+        }
+    }
+
+    public void save(Path configPath, YabmConfig cfg) {
+        try {
+            Files.createDirectories(configPath.getParent());
+            Files.writeString(configPath, gson.toJson(toJson(cfg)));
+        } catch (Exception e) {
+            LOGGER.error("Failed to write config {}: {}", configPath, e.getMessage());
+        }
+    }
+
+    private YabmConfig parse(JsonObject root) {
+        int interval = intOf(root, "intervalMinutes", YabmConfig.DEFAULTS.intervalMinutes());
+        boolean onlyOnline = boolOf(root, "onlyWhenPlayersOnline", YabmConfig.DEFAULTS.onlyWhenPlayersOnline());
+        Path backupDir = Path.of(stringOf(root, "backupDirectory", YabmConfig.DEFAULTS.backupDirectory().toString()));
+        List<String> excludes = new ArrayList<>(YabmConfig.DEFAULTS.excludePaths());
+        if (root.has("excludePaths") && root.get("excludePaths").isJsonArray()) {
+            excludes.clear();
+            for (JsonElement el : root.getAsJsonArray("excludePaths")) {
+                excludes.add(el.getAsString());
+            }
+        }
+        boolean upload = boolOf(root, "uploadToOnedrive", YabmConfig.DEFAULTS.uploadToOnedrive());
+        boolean deleteLocal = boolOf(root, "deleteLocalAfterUpload", YabmConfig.DEFAULTS.deleteLocalAfterUpload());
+        int keep = intOf(root, "keepRemoteBackups", YabmConfig.DEFAULTS.keepRemoteBackups());
+        int level = intOf(root, "compressLevel", YabmConfig.DEFAULTS.compressLevel());
+        String clientId = stringOf(root, "onedriveClientId", YabmConfig.DEFAULTS.onedriveClientId());
+
+        return new YabmConfig(
+                Math.max(1, interval),
+                onlyOnline,
+                backupDir,
+                List.copyOf(excludes),
+                upload,
+                deleteLocal,
+                Math.max(1, keep),
+                Math.min(9, Math.max(0, level)),
+                clientId
+        );
+    }
+
+    private JsonObject toJson(YabmConfig cfg) {
+        JsonObject o = new JsonObject();
+        o.addProperty("intervalMinutes", cfg.intervalMinutes());
+        o.addProperty("onlyWhenPlayersOnline", cfg.onlyWhenPlayersOnline());
+        o.addProperty("backupDirectory", cfg.backupDirectory().toString());
+        o.add("excludePaths", gson.toJsonTree(cfg.excludePaths()));
+        o.addProperty("uploadToOnedrive", cfg.uploadToOnedrive());
+        o.addProperty("deleteLocalAfterUpload", cfg.deleteLocalAfterUpload());
+        o.addProperty("keepRemoteBackups", cfg.keepRemoteBackups());
+        o.addProperty("compressLevel", cfg.compressLevel());
+        o.addProperty("onedriveClientId", cfg.onedriveClientId());
+        return o;
+    }
+
+    private static int intOf(JsonObject root, String key, int fallback) {
+        if (root.has(key) && root.get(key).isJsonPrimitive() && root.get(key).getAsJsonPrimitive().isNumber()) {
+            return root.get(key).getAsInt();
+        }
+        return fallback;
+    }
+
+    private static boolean boolOf(JsonObject root, String key, boolean fallback) {
+        if (root.has(key) && root.get(key).isJsonPrimitive() && root.get(key).getAsJsonPrimitive().isBoolean()) {
+            return root.get(key).getAsBoolean();
+        }
+        return fallback;
+    }
+
+    private static String stringOf(JsonObject root, String key, String fallback) {
+        if (root.has(key) && root.get(key).isJsonPrimitive() && root.get(key).getAsJsonPrimitive().isString()) {
+            return root.get(key).getAsString();
+        }
+        return fallback;
+    }
+}
