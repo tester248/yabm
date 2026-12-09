@@ -10,6 +10,7 @@ public final class ExcludeMatcher {
 
     public static final String TOKEN_FILE = "config/onedrive-token.json";
     public static final String JOURNAL_FILE = "config/yabm-state.json";
+    public static final String LAST_RUN_FILE = "config/yabm-last-run";
 
     private ExcludeMatcher() {
     }
@@ -29,7 +30,7 @@ public final class ExcludeMatcher {
         }
         String rel = relative.toString().replace('\\', '/');
 
-        if (rel.equals(TOKEN_FILE) || rel.equals(JOURNAL_FILE)) {
+        if (rel.equals(TOKEN_FILE) || rel.equals(JOURNAL_FILE) || rel.equals(LAST_RUN_FILE)) {
             return true;
         }
 

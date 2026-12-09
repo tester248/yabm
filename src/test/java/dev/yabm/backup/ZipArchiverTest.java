@@ -41,6 +41,7 @@ class ZipArchiverTest {
         Files.writeString(root.resolve("logs/latest.log"), "log");
         Files.writeString(root.resolve("config/onedrive-token.json"), "SECRET");
         Files.writeString(root.resolve("config/yabm-state.json"), "{}");
+        Files.writeString(root.resolve("config/yabm-last-run"), "123");
         Files.writeString(root.resolve("config/yabm.json"), "{}");
 
         outputDir = tmp.resolve("backups");
@@ -64,6 +65,7 @@ class ZipArchiverTest {
         var names = entryNames(result.archivePath());
         assertFalse(names.contains("config/onedrive-token.json"));
         assertFalse(names.contains("config/yabm-state.json"));
+        assertFalse(names.contains("config/yabm-last-run"));
         assertTrue(names.contains("config/yabm.json"));
     }
 
