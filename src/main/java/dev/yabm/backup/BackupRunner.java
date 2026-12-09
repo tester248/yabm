@@ -48,6 +48,7 @@ public class BackupRunner {
     private final Archiver archiver;
     private final SaveCoordinator saveCoordinator;
     private final Consumer<String> notify;
+    private final BackupNamer namer;
 
     private boolean inProgress;
 
@@ -63,6 +64,8 @@ public class BackupRunner {
         this.archiver = archiver;
         this.saveCoordinator = saveCoordinator;
         this.notify = notify;
+        this.namer = new BackupNamer(config.backupPrefix(), config.backupTimestampFormat(),
+                config.backupTimezoneId());
     }
 
     public Result run() {
@@ -142,14 +145,14 @@ public class BackupRunner {
         int keep = config.keepRemoteBackups();
         List<String> names = new ArrayList<>();
         for (String name : cloud.listRemoteNames()) {
-            if (epochOf(name) != Long.MIN_VALUE) {
+            if (namer.epochOf(name) != Long.MIN_VALUE) {
                 names.add(name);
             }
         }
-        if (epochOf(justUploaded) != Long.MIN_VALUE && !names.contains(justUploaded)) {
+        if (namer.epochOf(justUploaded) != Long.MIN_VALUE && !names.contains(justUploaded)) {
             names.add(justUploaded);
         }
-        names.sort(Comparator.comparingLong(BackupRunner::epochOf).reversed());
+        names.sort(Comparator.comparingLong(namer::epochOf).reversed());
         if (names.size() <= keep) {
             return;
         }
@@ -157,17 +160,6 @@ public class BackupRunner {
             cloud.deleteRemote(old);
             notify.accept("Pruned remote backup " + old);
         }
-    }
-
-    private static long epochOf(String remoteName) {
-        String prefix = "yabm-";
-        if (remoteName.startsWith(prefix) && remoteName.endsWith(".zip")) {
-            try {
-                return Long.parseLong(remoteName.substring(prefix.length(), remoteName.length() - 4));
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        return Long.MIN_VALUE;
     }
 
     private void deleteLocal(Path path) {

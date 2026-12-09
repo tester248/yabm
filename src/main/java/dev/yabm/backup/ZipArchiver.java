@@ -75,8 +75,10 @@ public class ZipArchiver implements Archiver {
         }
 
         long epoch = System.currentTimeMillis();
-        Path target = outputDir.resolve("yabm-" + epoch + ".zip");
-        Path tmp = outputDir.resolve("yabm-" + epoch + ".zip.tmp");
+        BackupNamer namer = new BackupNamer(cfg.backupPrefix(), cfg.backupTimestampFormat(),
+                cfg.backupTimezoneId());
+        Path target = uniqueTarget(outputDir, namer, epoch);
+        Path tmp = outputDir.resolve(target.getFileName() + ".tmp");
 
         try {
             Files.createDirectories(outputDir);
@@ -96,6 +98,16 @@ public class ZipArchiver implements Archiver {
             } catch (IOException ignored) {
             }
         }
+    }
+
+    private Path uniqueTarget(Path outputDir, BackupNamer namer, long epoch) {
+        int counter = 0;
+        Path candidate;
+        do {
+            candidate = outputDir.resolve(namer.name(epoch, counter));
+            counter++;
+        } while (Files.exists(candidate));
+        return candidate;
     }
 
     private long writeTree(Path root, Path outputDir, YabmConfig cfg, Stream<Path> walk, ZipOutputStream zos)

@@ -15,9 +15,11 @@ class BackupSchedulerTest {
     private static final long INTERVAL = 60 * MINUTE;
 
     private static final YabmConfig GATED = new YabmConfig(60, true, Path.of("backups"),
-            List.of(), true, true, 3, 6, "", "approot", "");
+            List.of(), true, true, 3, 6, "", "approot", "",
+            "yabm-", "epoch", "");
     private static final YabmConfig UNGATED = new YabmConfig(60, false, Path.of("backups"),
-            List.of(), true, true, 3, 6, "", "approot", "");
+            List.of(), true, true, 3, 6, "", "approot", "",
+            "yabm-", "epoch", "");
 
     private static class FakeProbe implements ServerProbe {
         boolean running = true;

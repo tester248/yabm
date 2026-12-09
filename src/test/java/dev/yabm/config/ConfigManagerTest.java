@@ -46,7 +46,8 @@ class ConfigManagerTest {
     void roundTripsFile() {
         Path p = tmp.resolve("round.json");
         YabmConfig in = new YabmConfig(120, false, Path.of("bk"), java.util.List.of("a", "b"),
-                true, false, 5, 9, "client-123", "drive", "Documents/Minecraft");
+                true, false, 5, 9, "client-123", "drive", "Documents/Minecraft",
+                "snap-", "yyyyMMdd-HHmmss", "UTC");
         new ConfigManager().save(p, in);
         assertEquals(in, new ConfigManager().load(p));
     }
@@ -105,6 +106,38 @@ class ConfigManagerTest {
         assertEquals(30, cfg.intervalMinutes());
         assertEquals("drive", cfg.onedriveStorage());
         assertEquals("Documents/Minecraft", cfg.onedriveFolder());
+    }
+
+    @Test
+    void invalidTimestampPatternFallsBackToEpoch() throws Exception {
+        Path p = tmp.resolve("badts.json");
+        Files.writeString(p, """
+                {
+                  "backupPrefix": "snap-",
+                  "backupTimestampFormat": "not a pattern [",
+                  "backupTimezoneId": "Not/AZone"
+                }
+                """);
+        YabmConfig cfg = new ConfigManager().load(p);
+        assertEquals("snap-", cfg.backupPrefix());
+        assertEquals("epoch", cfg.backupTimestampFormat());
+        assertEquals("", cfg.backupTimezoneId());
+    }
+
+    @Test
+    void parsesBackupNamingKeys() throws Exception {
+        Path p = tmp.resolve("naming.json");
+        Files.writeString(p, """
+                {
+                  "backupPrefix": "snap-",
+                  "backupTimestampFormat": "yyyy-MM-dd-HHmmss",
+                  "backupTimezoneId": "UTC"
+                }
+                """);
+        YabmConfig cfg = new ConfigManager().load(p);
+        assertEquals("snap-", cfg.backupPrefix());
+        assertEquals("yyyy-MM-dd-HHmmss", cfg.backupTimestampFormat());
+        assertEquals("UTC", cfg.backupTimezoneId());
     }
 
     @Test

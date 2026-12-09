@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.stream.JsonReader;
+import dev.yabm.backup.BackupNamer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -102,6 +103,29 @@ public class ConfigManager {
             folder = folder.substring(0, folder.length() - 1);
         }
 
+        String prefix = stringOf(root, "backupPrefix", YabmConfig.DEFAULTS.backupPrefix());
+        if (prefix.isBlank()) {
+            prefix = "yabm-";
+        }
+        String ts = stringOf(root, "backupTimestampFormat", YabmConfig.DEFAULTS.backupTimestampFormat());
+        if (!ts.isBlank() && !BackupNamer.EPOCH.equals(ts)) {
+            try {
+                new BackupNamer(prefix, ts, "");
+            } catch (RuntimeException e) {
+                LOGGER.warn("Invalid backupTimestampFormat '{}'; using epoch", ts);
+                ts = BackupNamer.EPOCH;
+            }
+        }
+        String tz = stringOf(root, "backupTimezoneId", YabmConfig.DEFAULTS.backupTimezoneId());
+        if (!tz.isBlank()) {
+            try {
+                java.time.ZoneId.of(tz);
+            } catch (RuntimeException e) {
+                LOGGER.warn("Invalid backupTimezoneId '{}'; using server zone", tz);
+                tz = "";
+            }
+        }
+
         return new YabmConfig(
                 Math.max(1, interval),
                 onlyOnline,
@@ -113,7 +137,10 @@ public class ConfigManager {
                 Math.min(9, Math.max(0, level)),
                 clientId,
                 storage,
-                folder
+                folder,
+                prefix,
+                ts,
+                tz
         );
     }
 
@@ -130,6 +157,9 @@ public class ConfigManager {
         o.addProperty("onedriveClientId", cfg.onedriveClientId());
         o.addProperty("onedriveStorage", cfg.onedriveStorage());
         o.addProperty("onedriveFolder", cfg.onedriveFolder());
+        o.addProperty("backupPrefix", cfg.backupPrefix());
+        o.addProperty("backupTimestampFormat", cfg.backupTimestampFormat());
+        o.addProperty("backupTimezoneId", cfg.backupTimezoneId());
         return o;
     }
 

@@ -240,4 +240,26 @@ grep -q "pending uploads:" <<<"$RESTORED_STATUS" || die "restored server command
 log "Restored server booted and answered commands"
 stop_server
 
+log "Custom naming scheme (prefix + date pattern) honored"
+python3 - "$TEST_DIR/config/yabm.json" <<'EOF'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+if '"backupPrefix"' not in s:
+    s = re.sub(r'\}\s*$',
+               ',\n  "backupPrefix": "ctslts-",\n  "backupTimestampFormat": "yyyyMMdd-HHmmss"\n}\n',
+               s, count=1)
+    open(p, "w").write(s)
+print("config now has custom naming keys")
+EOF
+start_server "$TEST_DIR" "$TEST_DIR/console2.log"
+SECOND_STARTED=$(rcon 'yabm backup now --force')
+grep -q "Backup started" <<<"$SECOND_STARTED" || die "second forced backup did not start"
+wait_for_log "$TEST_DIR/console2.log" 'Backup complete: ctslts-[0-9]{8}-[0-9]{6}\.zip' 300
+CUSTOM_ZIP=$(find "$TEST_DIR/backups" -maxdepth 1 -name 'ctslts-*.zip' | head -1)
+[[ -n "$CUSTOM_ZIP" && -f "$CUSTOM_ZIP" ]] || die "custom-named archive not produced"
+unzip -tq "$CUSTOM_ZIP" >/dev/null || die "unzip -t failed on custom-named archive"
+log "Custom-named archive OK: $(basename "$CUSTOM_ZIP")"
+stop_server
+
 log "SMOKE PASS"
