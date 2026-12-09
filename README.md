@@ -84,6 +84,10 @@ drive.
 keep-N immediately. Changing `onedriveClientId` requires a server restart
 because the token was issued for the old app.
 
+A whole-server ZIP is roughly the size of the server directory (world, mods,
+libraries). Size `keepRemoteBackups` so that N × ZIP size fits your OneDrive
+quota — the default of 3 suits a ~1–1.5 GB ZIP on a 5 GB free account.
+
 The following state files are **always excluded** from archives:
 
 - `config/onedrive-token.json` — OAuth token (never back this up)
