@@ -81,17 +81,15 @@ public class OneDriveCloudTarget implements CloudTarget {
                     if (read <= 0) {
                         throw new IllegalStateException("Unexpected EOF while uploading " + localFile);
                     }
-                    GraphResponse chunk = transport.put(uploadUrl, "",
-                            Map.of("Content-Range", "bytes " + offset + "-" + (offset + read - 1) + "/" + size,
-                                    "Content-Length", String.valueOf(read)));
+                    GraphResponse chunk = transport.put(uploadUrl, java.util.Arrays.copyOf(buffer, read),
+                            Map.of("Content-Range", "bytes " + offset + "-" + (offset + read - 1) + "/" + size));
                     if (chunk.statusCode() == 401) {
                         TokenPair refreshed = refreshToken();
                         if (refreshed == null) {
                             return false;
                         }
-                        chunk = transport.put(uploadUrl, "",
-                                Map.of("Content-Range", "bytes " + offset + "-" + (offset + read - 1) + "/" + size,
-                                        "Content-Length", String.valueOf(read)));
+                        chunk = transport.put(uploadUrl, java.util.Arrays.copyOf(buffer, read),
+                                Map.of("Content-Range", "bytes " + offset + "-" + (offset + read - 1) + "/" + size));
                     }
                     if (chunk.statusCode() < 200 || chunk.statusCode() >= 300) {
                         LOGGER.warn("Chunk upload failed at offset {}: HTTP {}", offset, chunk.statusCode());

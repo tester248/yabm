@@ -31,7 +31,7 @@ class OAuthDeviceFlowTest {
             return queued.isEmpty() ? new GraphResponse(400, "{}") : queued.poll();
         }
 
-        public GraphResponse put(String url, String body, Map<String, String> headers) {
+        public GraphResponse put(String url, byte[] body, Map<String, String> headers) {
             return new GraphResponse(400, "{}");
         }
 
@@ -89,6 +89,18 @@ class OAuthDeviceFlowTest {
         assertEquals("rt2", fresh.refreshToken());
         assertTrue(t.lastBody.contains("grant_type=refresh_token"));
         assertTrue(t.lastBody.contains("refresh_token=rt1"));
+    }
+
+    @Test
+    void refreshKeepsOldRefreshTokenWhenResponseOmitsIt() {
+        StubTransport t = new StubTransport();
+        t.queued.add(new GraphResponse(200, """
+                {"access_token":"at2","expires_in":3600}
+                """));
+        TokenPair old = new TokenPair("expired", "rt1", 0);
+        TokenPair fresh = new OAuthDeviceFlow().refresh("client-1", old, t);
+        assertEquals("at2", fresh.accessToken());
+        assertEquals("rt1", fresh.refreshToken(), "omitted refresh_token must not erase the old one");
     }
 
     @Test

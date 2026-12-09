@@ -81,7 +81,12 @@ public class OAuthDeviceFlow {
         if (!res.ok()) {
             throw new IllegalStateException("Token refresh failed: HTTP " + res.statusCode());
         }
-        return parseToken(res.body());
+        TokenPair fresh = parseToken(res.body());
+        if (fresh.refreshToken().isEmpty()) {
+            fresh = new TokenPair(fresh.accessToken(), old.refreshToken(),
+                    fresh.expiresAtEpochMillis());
+        }
+        return fresh;
     }
 
     private TokenPair parseToken(String body) {

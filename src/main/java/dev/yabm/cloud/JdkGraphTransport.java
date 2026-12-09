@@ -19,11 +19,13 @@ public class JdkGraphTransport implements GraphTransport {
 
     @Override
     public GraphResponse post(String url, String body, Map<String, String> headers) {
-        return send("POST", url, body, headers);
+        return send("POST", url,
+                body == null ? null : body.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                headers);
     }
 
     @Override
-    public GraphResponse put(String url, String body, Map<String, String> headers) {
+    public GraphResponse put(String url, byte[] body, Map<String, String> headers) {
         return send("PUT", url, body, headers);
     }
 
@@ -37,11 +39,11 @@ public class JdkGraphTransport implements GraphTransport {
         return send("DELETE", url, null, headers);
     }
 
-    private GraphResponse send(String method, String url, String body, Map<String, String> headers) {
+    private GraphResponse send(String method, String url, byte[] body, Map<String, String> headers) {
         try {
             HttpRequest.BodyPublisher publisher = body == null
                     ? HttpRequest.BodyPublishers.noBody()
-                    : HttpRequest.BodyPublishers.ofString(body);
+                    : HttpRequest.BodyPublishers.ofByteArray(body);
             HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofMinutes(5))
                     .method(method, publisher);

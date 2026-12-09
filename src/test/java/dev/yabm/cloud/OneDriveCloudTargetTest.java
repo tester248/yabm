@@ -50,6 +50,8 @@ class OneDriveCloudTargetTest {
         assertEquals(List.of("0-5242879", "5242880-10485759", "10485760-11534335"),
                 transport.putRanges);
         assertTrue(transport.putRanges.size() < 2 || transport.lastPutHadSession, "chunks go to session URL");
+        assertEquals(11L * 1024 * 1024, transport.putBodies.stream().mapToLong(b -> b.length).sum(),
+                "upload must send the full file body");
         assertTrue(transport.remoteNames.contains("yabm-1000.zip"));
     }
 
@@ -105,6 +107,7 @@ class OneDriveCloudTargetTest {
         List<String> remoteNames = new ArrayList<>();
         Map<String, String> ids = new HashMap<>();
         List<String> putRanges = new ArrayList<>();
+        List<byte[]> putBodies = new ArrayList<>();
         List<String> deleted = new ArrayList<>();
         List<String> deletedUrls = new ArrayList<>();
         List<String> listBodies = new ArrayList<>();
@@ -120,8 +123,9 @@ class OneDriveCloudTargetTest {
             return new GraphResponse(200, "{}");
         }
 
-        public GraphResponse put(String url, String body, Map<String, String> headers) {
+        public GraphResponse put(String url, byte[] body, Map<String, String> headers) {
             lastPutHadSession = url.startsWith("https://upload.example/");
+            putBodies.add(body);
             String range = headers.getOrDefault("Content-Range", "");
             putRanges.add(range.replaceAll("bytes (\\d+-\\d+)/.*", "$1"));
             if (putRanges.size() == 3) {
