@@ -57,8 +57,17 @@
   //            (created automatically).
   //   drive:   absolute path below your drive root, e.g. "Documents/Minecraft"
   //            (created automatically).
-  //   shared:  display name of the shared folder, e.g. "My SMP Backups".
+  //   shared:  display name of the shared folder, e.g. "My SMP Backups",
+  //            or paste the folder's OneDrive Share link into
+  //            onedriveShareUrl below instead (recommended - it is exact).
   "onedriveFolder": "",
+
+  // Optional OneDrive sharing link, used in "shared" mode. Get it by
+  // right-clicking the folder in OneDrive (web or desktop) → Share →
+  // Copy link, then paste it here, e.g.:
+  //   "https://onedrive.live.com/shared?id=..."
+  // When set, this takes precedence over onedriveFolder.
+  "onedriveShareUrl": "",
 
   // Prefix of every backup file name. Default "yabm-" yields names like
   // yabm-1796850000000.zip. Change to brand your archives, e.g. "ctslts-".

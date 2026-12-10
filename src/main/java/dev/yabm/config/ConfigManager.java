@@ -103,6 +103,9 @@ public class ConfigManager {
             folder = folder.substring(0, folder.length() - 1);
         }
 
+        String shareUrl = stringOf(root, "onedriveShareUrl", YabmConfig.DEFAULTS.onedriveShareUrl())
+                .trim();
+
         String prefix = stringOf(root, "backupPrefix", YabmConfig.DEFAULTS.backupPrefix());
         if (prefix.isBlank()) {
             prefix = "yabm-";
@@ -138,6 +141,7 @@ public class ConfigManager {
                 clientId,
                 storage,
                 folder,
+                shareUrl,
                 prefix,
                 ts,
                 tz
@@ -157,6 +161,7 @@ public class ConfigManager {
         o.addProperty("onedriveClientId", cfg.onedriveClientId());
         o.addProperty("onedriveStorage", cfg.onedriveStorage());
         o.addProperty("onedriveFolder", cfg.onedriveFolder());
+        o.addProperty("onedriveShareUrl", cfg.onedriveShareUrl());
         o.addProperty("backupPrefix", cfg.backupPrefix());
         o.addProperty("backupTimestampFormat", cfg.backupTimestampFormat());
         o.addProperty("backupTimezoneId", cfg.backupTimezoneId());
