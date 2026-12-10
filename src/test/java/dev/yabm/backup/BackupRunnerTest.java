@@ -40,7 +40,7 @@ class BackupRunnerTest {
         Files.createDirectories(backupDir);
         journalPath = tmp.resolve("yabm-state.json");
         cfg = new YabmConfig(60, true, backupDir, List.of("backups", "logs"),
-                true, true, 3, 6, "", "approot", "",
+                true, true, 3, 6, "", "approot", "", "",
                 "yabm-", "epoch", "");
         cloud = new FakeCloud();
         saveCoord = new FakeSaveCoordinator();

@@ -114,6 +114,7 @@ token or your files.
 | `onedriveClientId` | community app | Azure app client ID ("" = not configured) |
 | `onedriveStorage` | `approot` | OneDrive target: `approot` (app folder), `drive` (any folder), `shared` (shared with you) |
 | `onedriveFolder` | `""` | `approot`: sub-path inside the app folder; `drive`: absolute path below the drive root; `shared`: display name of a shared folder |
+| `onedriveShareUrl` | `""` | OneDrive sharing link for `shared` mode (recommended; takes precedence over the name) |
 | `backupPrefix` | `yabm-` | Prefix of backup file names |
 | `backupTimestampFormat` | `epoch` | `epoch` or a Java date/time pattern (e.g. `yyyy-MM-dd-HHmmss`) |
 | `backupTimezoneId` | `""` | IANA zone id for the timestamp pattern; empty = server zone |
@@ -134,8 +135,10 @@ The `onedriveStorage` mode chooses where uploads land:
 - **`drive`** — any absolute path in your drive, e.g.
   `onedriveFolder: "Documents/Minecraft"` (created automatically). This
   requires the broader `Files.ReadWrite` scope.
-- **`shared`** — a folder someone shared with you; set `onedriveFolder` to
-  its display name, e.g. `"My SMP Backups"`. Requires `Files.ReadWrite`.
+- **`shared`** — a folder someone shared with you. **Best**: right-click the
+  folder in OneDrive → Share → Copy link, and paste it in `onedriveShareUrl`
+  (exact, no ambiguity). Or set `onedriveFolder` to its display name, e.g.
+  `"My SMP Backups"`. Requires `Files.ReadWrite`.
 
 Switching to `drive` or `shared` changes the OAuth scope, so re-run
 `/yabm unlink` then `/yabm link` to re-consent. The mod still only deletes
@@ -145,11 +148,18 @@ token has drive-wide capability in these modes — accept that risk deliberately
 `/yabm status` shows the resolved target (e.g. `target: drives/Documents/Minecraft`)
 and the active naming scheme (e.g. `naming: yabm-<epoch>.zip`).
 
-For `shared` mode, the folder is addressed through the sharer's drive; some
-personal-account shares only resolve through your own drive's share binding,
-so YABM probes both routes automatically and logs which one works
-(`Shared folder '...' reachable via ...`). If a share can't be reached at
-all, uploads are queued locally and the log lists every route that was tried.
+For `shared` mode, the folder can be configured two ways:
+
+- `onedriveShareUrl` — paste the folder's OneDrive **Share link** (right-click
+  → Share → Copy link). This is resolved via Graph's official `/shares`
+  endpoint, so it is exact and unambiguous. Recommended.
+- `onedriveFolder` — the folder's display name as it appears in "Shared with
+  me". YABM then probes several routes; on some personal-account shares a path
+  route is required, and the log notes which one worked
+  (`Shared folder '...' reachable via ...`).
+
+If a share can't be reached at all, uploads are queued locally and the log
+lists every route that was tried.
 
 ## Backup file naming
 

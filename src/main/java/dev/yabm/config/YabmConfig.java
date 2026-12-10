@@ -17,8 +17,11 @@ import java.util.List;
  * @param onedriveClientId      Azure app client ID for OneDrive OAuth
  * @param onedriveStorage       OneDrive target: "approot" (default), "drive", or "shared"
  * @param onedriveFolder        For approot: sub-path inside the app folder; for drive:
- *                              absolute path below the drive root; for shared: display
- *                              name of a folder shared with the user
+ *                              absolute path below the drive root; for shared:
+ *                              display name of a folder shared with the user
+ * @param onedriveShareUrl      optional OneDrive sharing link resolving the target
+ *                              folder for "shared" mode (takes precedence over
+ *                              onedriveFolder); e.g. https://onedrive.live.com/shared?id=...
  * @param backupPrefix          prefix for backup file names (default "yabm-")
  * @param backupTimestampFormat timestamp part: "epoch" (default) or a Java
  *                              date/time pattern such as "yyyy-MM-dd-HHmmss"
@@ -37,6 +40,7 @@ public record YabmConfig(
         String onedriveClientId,
         String onedriveStorage,
         String onedriveFolder,
+        String onedriveShareUrl,
         String backupPrefix,
         String backupTimestampFormat,
         String backupTimezoneId
@@ -53,6 +57,6 @@ public record YabmConfig(
 
     public static final YabmConfig DEFAULTS = new YabmConfig(
             60, true, Path.of("backups"), List.of("backups", "logs"),
-            true, true, 3, 6, DEFAULT_ONEDRIVE_CLIENT_ID, "approot", "",
+            true, true, 3, 6, DEFAULT_ONEDRIVE_CLIENT_ID, "approot", "", "",
             "yabm-", "epoch", "");
 }

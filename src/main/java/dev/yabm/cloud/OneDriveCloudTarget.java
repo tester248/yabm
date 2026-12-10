@@ -52,12 +52,13 @@ public class OneDriveCloudTarget implements CloudTarget {
     private final String clientId;
     private final String storageMode;
     private final String folder;
+    private final String shareUrl;
 
     private volatile SharedLoc sharedLoc;
 
     public OneDriveCloudTarget(GraphTransport transport, TokenStore tokenStore, Path tokenPath,
                                Supplier<TokenPair> tokenSupplier, int defaultKeep, String clientId,
-                               String storageMode, String folder) {
+                               String storageMode, String folder, String shareUrl) {
         this.transport = transport;
         this.tokenStore = tokenStore;
         this.tokenPath = tokenPath;
@@ -66,6 +67,7 @@ public class OneDriveCloudTarget implements CloudTarget {
         this.clientId = clientId;
         this.storageMode = storageMode == null || storageMode.isBlank() ? "approot" : storageMode;
         this.folder = folder == null ? "" : folder;
+        this.shareUrl = shareUrl == null ? "" : shareUrl.trim();
         this.sharedLoc = null;
     }
 
@@ -75,6 +77,10 @@ public class OneDriveCloudTarget implements CloudTarget {
 
     public String folder() {
         return folder;
+    }
+
+    public String shareUrl() {
+        return shareUrl;
     }
 
     /** Human-readable target label, e.g. "drive/Documents/Minecraft". */
@@ -278,17 +284,22 @@ public class OneDriveCloudTarget implements CloudTarget {
         }
     }
 
-    private record SharedLoc(String driveId, String itemId, String topLevelId) {
+    private record SharedLoc(String driveId, String itemId, String topLevelId,
+                             String ownerFolderPath, String name) {
     }
 
     /**
-     * A reachable address for the shared folder. Two routes are possible and
-     * are probed in order:
+     * A reachable address for the shared folder. Routes are probed in order:
      * <ul>
-     *   <li>the sharer's drive: {@code /drives/{driveId}/items/{itemId}}</li>
-     *   <li>the share binding in our own drive: {@code /me/drive/items/{topLevelId}}</li>
+     *   <li>the sharer's drive by item id:
+     *       {@code /drives/{driveId}/items/{itemId}}</li>
+     *   <li>the share binding in our own drive:
+     *       {@code /me/drive/items/{topLevelId}}</li>
+     *   <li>the sharer's drive by folder path (from
+     *       {@code parentReference.path}):
+     *       {@code /drives/{driveId}/root:{/path/to/folder}}</li>
      * </ul>
-     * Personal-account shares sometimes only resolve through one of them.
+     * Personal-account shares frequently only resolve through one of them.
      * {@code ownerDriveId} is the sharer's drive id; child item IDs live in
      * that drive regardless of which route is used.
      */
@@ -306,8 +317,12 @@ public class OneDriveCloudTarget implements CloudTarget {
         if (token == null) {
             return null;
         }
+        if (!shareUrl.isBlank()) {
+            sharedLoc = resolveShareUrl(token);
+            return sharedLoc;
+        }
         try {
-            GraphResponse res = transport.get(GRAPH + "/me/drive/sharedWithMe?$select=id,remoteItem",
+            GraphResponse res = transport.get(GRAPH + "/me/drive/sharedWithMe",
                     Map.of("Authorization", "Bearer " + token.accessToken()));
             if (!res.ok()) {
                 LOGGER.warn("sharedWithMe lookup failed: HTTP {}", res.statusCode());
@@ -333,7 +348,8 @@ public class OneDriveCloudTarget implements CloudTarget {
                                 .get("driveId").getAsString();
                     }
                     String topLevelId = o.has("id") ? o.get("id").getAsString() : "";
-                    sharedLoc = new SharedLoc(driveId, itemId, topLevelId);
+                    String ownerFolderPath = ownerFolderPath(remote);
+                    sharedLoc = new SharedLoc(driveId, itemId, topLevelId, ownerFolderPath, name);
                     return sharedLoc;
                 }
             }
@@ -341,6 +357,61 @@ public class OneDriveCloudTarget implements CloudTarget {
             return null;
         } catch (Exception e) {
             LOGGER.warn("Could not resolve shared folder: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** Extracts the folder path below the owner's drive root from parentReference.path. */
+    private static String ownerFolderPath(JsonObject remote) {
+        if (!remote.has("parentReference")) {
+            return "";
+        }
+        JsonObject pr = remote.getAsJsonObject("parentReference");
+        if (!pr.has("path")) {
+            return "";
+        }
+        String p = pr.get("path").getAsString(); // e.g. "/drive/root:/Documents/Data/Server stuff"
+        int colon = p.indexOf(':');
+        if (colon >= 0 && colon + 1 < p.length()) {
+            p = p.substring(colon + 1);
+        }
+        while (p.endsWith("/")) {
+            p = p.substring(0, p.length() - 1);
+        }
+        return p;
+    }
+
+    /**
+     * Resolves a sharing link via the official Graph endpoint:
+     * {@code POST /shares/{base64url(link)}}. This is the canonical way to
+     * address a share and is exact (no name matching).
+     */
+    private SharedLoc resolveShareUrl(TokenPair token) {
+        try {
+            String encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(shareUrl.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            GraphResponse res = transport.post(GRAPH + "/shares/" + encoded, "",
+                    Map.of("Authorization", "Bearer " + token.accessToken()));
+            if (!res.ok()) {
+                LOGGER.warn("Share link resolution failed: HTTP {}", res.statusCode());
+                return null;
+            }
+            JsonObject item = JsonParser.parseString(res.body()).getAsJsonObject();
+            String driveId = "";
+            if (item.has("parentReference") && item.getAsJsonObject("parentReference").has("driveId")) {
+                driveId = item.getAsJsonObject("parentReference").get("driveId").getAsString();
+            }
+            String itemId = item.has("id") ? item.get("id").getAsString() : "";
+            String name = item.has("name") ? item.get("name").getAsString() : "";
+            String path = ownerFolderPath(item);
+            if (itemId.isEmpty()) {
+                LOGGER.warn("Share link resolved but no item id in response");
+                return null;
+            }
+            LOGGER.info("Share link resolved to folder '{}' (drive {})", name, driveId);
+            return new SharedLoc(driveId, itemId, "", path, name);
+        } catch (Exception e) {
+            LOGGER.warn("Share link resolution failed: {}", e.getMessage());
             return null;
         }
     }
@@ -366,6 +437,12 @@ public class OneDriveCloudTarget implements CloudTarget {
         }
         if (loc.topLevelId() != null && !loc.topLevelId().isBlank()) {
             candidates.add("/me/drive/items/" + loc.topLevelId());
+        }
+        if (loc.ownerFolderPath() != null && !loc.ownerFolderPath().isBlank()
+                && loc.name() != null && !loc.name().isBlank()
+                && loc.driveId() != null && !loc.driveId().isBlank()) {
+            candidates.add("/drives/" + loc.driveId() + "/root:"
+                    + encodeSegments(loc.ownerFolderPath() + "/" + loc.name()));
         }
         for (String candidate : candidates) {
             GraphResponse probe = transport.get(GRAPH + candidate + ":/children?$select=name,id&$top=1",
@@ -433,6 +510,19 @@ public class OneDriveCloudTarget implements CloudTarget {
 
     private static String encodePath(String name) {
         return name.replace(" ", "%20");
+    }
+
+    /** Percent-encodes each path segment (spaces, unicode, reserved chars). */
+    private static String encodeSegments(String path) {
+        StringBuilder out = new StringBuilder();
+        for (String segment : path.split("/")) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            out.append('/').append(java.net.URLEncoder.encode(segment,
+                    java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20"));
+        }
+        return out.toString();
     }
 
     private static int readFully(java.io.InputStream in, byte[] buf, int len) throws java.io.IOException {

@@ -40,13 +40,17 @@ class OneDriveCloudTargetTest {
     }
 
     private OneDriveCloudTarget target(List<String> remote) {
-        return target(remote, "approot", "");
+        return target(remote, "approot", "", "");
     }
 
     private OneDriveCloudTarget target(List<String> remote, String storage, String folder) {
+        return target(remote, storage, folder, "");
+    }
+
+    private OneDriveCloudTarget target(List<String> remote, String storage, String folder, String shareUrl) {
         transport.remoteNames = new ArrayList<>(remote);
         return new OneDriveCloudTarget(transport, store, tokenPath, () -> token, 3,
-                "client-id", storage, folder);
+                "client-id", storage, folder, shareUrl);
     }
 
     @Test
@@ -116,7 +120,7 @@ class OneDriveCloudTargetTest {
     void missingTokenReturnsFalse() {
         transport.remoteNames = new ArrayList<>();
         OneDriveCloudTarget t = new OneDriveCloudTarget(transport, store, tokenPath, () -> null, 3,
-                "client-id", "approot", "");
+                "client-id", "approot", "", "");
         assertFalse(t.upload(zip, "yabm-1000.zip"));
     }
 
@@ -199,6 +203,76 @@ class OneDriveCloudTargetTest {
     }
 
     @Test
+    void sharedModeFallsBackToOwnerDrivePathWhenShareBindingIdsRejected() {
+        transport.sharedWithMeBody = """
+                {"value":[{"id":"686D3080D0B09A65!s4288fcda6c03491494bf926cbcbc47fd",
+                 "remoteItem":{"id":"686D3080D0B09A65!s4288fcda6c03491494bf926cbcbc47fd",
+                 "name":"All Minecraft Servers Backups Live",
+                 "parentReference":{"driveId":"686d3080d0b09a65",
+                                    "path":"/drive/root:/Documents/Data/Server stuff"}}}]}
+                """;
+        transport.probe404.add(GRAPH + "/drives/686d3080d0b09a65/items/"
+                + "686D3080D0B09A65!s4288fcda6c03491494bf926cbcbc47fd"
+                + ":/children?$select=name,id&$top=1");
+        transport.probe404.add(GRAPH + "/me/drive/items/"
+                + "686D3080D0B09A65!s4288fcda6c03491494bf926cbcbc47fd"
+                + ":/children?$select=name,id&$top=1");
+        OneDriveCloudTarget t = target(List.of(), "shared", "All Minecraft Servers Backups Live");
+
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/drives/686d3080d0b09a65/root:/Documents/Data/Server%20stuff"
+                                + "/All%20Minecraft%20Servers%20Backups%20Live"
+                                + ":/yabm-1000.zip:/createUploadSession")),
+                "upload must fall back to the owner-drive path route: " + transport.urls);
+
+        assertEquals(List.of("yabm-1000.zip"), t.listRemoteNames());
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/drives/686d3080d0b09a65/root:/Documents/Data/Server%20stuff"
+                                + "/All%20Minecraft%20Servers%20Backups%20Live:/children")),
+                "children must be listed via the owner-drive path route: " + transport.urls);
+
+        t.deleteRemote("yabm-1000.zip");
+        assertTrue(transport.deletedUrls.stream().anyMatch(u -> u.contains(
+                        "/drives/686d3080d0b09a65/items/id-yabm-1000.zip")),
+                "delete must target the sharer's drive item: " + transport.deletedUrls);
+    }
+
+    @Test
+    void sharedModeResolvesViaShareLink() {
+        transport.sharesBody = """
+                {"id":"it1","name":"All Minecraft Servers Backups Live",
+                 "parentReference":{"driveId":"d1","path":"/drive/root:/Documents/Data/Server stuff"}}
+                """;
+        OneDriveCloudTarget t = target(List.of(), "shared", "",
+                "https://onedrive.live.com/shared?id=abc123");
+
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains("/shares/")),
+                "share link must be resolved via /shares: " + transport.urls);
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/drives/d1/items/it1:/yabm-1000.zip:/createUploadSession")),
+                "upload must target the folder resolved from the share link: " + transport.urls);
+
+        assertEquals(List.of("yabm-1000.zip"), t.listRemoteNames());
+
+        t.deleteRemote("yabm-1000.zip");
+        assertTrue(transport.deletedUrls.stream().anyMatch(u -> u.contains(
+                        "/drives/d1/items/id-yabm-1000.zip")),
+                "delete must target the sharer's drive item: " + transport.deletedUrls);
+    }
+
+    @Test
+    void invalidShareLinkFailsGracefully() {
+        transport.sharesBody = null;
+        transport.sharesStatus = 404;
+        OneDriveCloudTarget t = target(List.of(), "shared", "",
+                "https://onedrive.live.com/shared?id=bad");
+        assertFalse(t.upload(zip, "yabm-1000.zip"));
+        assertTrue(t.listRemoteNames().isEmpty());
+    }
+
+    @Test
     void sharedFolderMissingFailsGracefully() {
         transport.sharedWithMeBody = """
                 {"value":[{"remoteItem":{"id":"sh9","name":"Other Folder",
@@ -244,12 +318,17 @@ class OneDriveCloudTargetTest {
         java.util.Set<String> children404 = new java.util.HashSet<>();
         java.util.Set<String> probe404 = new java.util.HashSet<>();
         String sharedWithMeBody = null;
+        String sharesBody = null;
+        int sharesStatus = 200;
         int getCalls = 0;
         boolean lastPutHadSession = false;
         String createSessionBody = "";
 
         public GraphResponse post(String url, String body, Map<String, String> headers) {
             urls.add(url);
+            if (url.contains("/shares/")) {
+                return new GraphResponse(sharesStatus, sharesBody != null ? sharesBody : "{}");
+            }
             if (url.contains("createUploadSession")) {
                 createSessionBody = body;
                 return new GraphResponse(200, "{\"uploadUrl\":\"https://upload.example/session-1\"}");
