@@ -95,7 +95,7 @@ class YabmCommandsTest {
 
     private YabmConfig config(int interval, boolean playersOnly, boolean deleteLocal) {
         return new YabmConfig(interval, playersOnly, Path.of("backups"),
-                List.of("backups", "logs"), true, deleteLocal, 3, 6, "client-id", "approot", "",
+                List.of("backups", "logs"), true, deleteLocal, 3, 6, "client-id", "approot", "", "",
                 "yabm-", "epoch", "");
     }
 
@@ -210,7 +210,7 @@ class YabmCommandsTest {
     @Test
     void startupHintWhenClientIdMissing() throws Exception {
         configManager.save(configPath, new YabmConfig(60, true, Path.of("backups"),
-                List.of("backups", "logs"), true, true, 3, 6, "", "approot", "",
+                List.of("backups", "logs"), true, true, 3, 6, "", "approot", "", "",
                 "yabm-", "epoch", ""));
         runtime = newRuntime(); // reload config with blank client id
         String hint = runtime.oneDriveStartupHint();
@@ -221,7 +221,7 @@ class YabmCommandsTest {
     @Test
     void noStartupHintWhenUploadDisabled() throws Exception {
         configManager.save(configPath, new YabmConfig(60, true, Path.of("backups"),
-                List.of("backups", "logs"), false, true, 3, 6, "", "approot", "",
+                List.of("backups", "logs"), false, true, 3, 6, "", "approot", "", "",
                 "yabm-", "epoch", ""));
         runtime = newRuntime();
         assertNull(runtime.oneDriveStartupHint());

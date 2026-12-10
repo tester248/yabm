@@ -198,7 +198,7 @@ public class YabmRuntime {
                 + ", linked: " + linked
                 + ", remote backups: " + (cachedRemote < 0 ? "unknown" : cachedRemote)
                 + " (keep " + cfg.keepRemoteBackups() + ")"
-                + ", target: " + cfg.onedriveStorage() + "/" + cfg.onedriveFolder()
+                + ", target: " + targetLabel(cfg)
                 + ", naming: " + cfg.backupPrefix() + "<" + cfg.backupTimestampFormat() + ">.zip"
                 + ", upload: " + cfg.uploadToOnedrive()
                 + ", delete local after upload: " + cfg.deleteLocalAfterUpload();
@@ -245,6 +245,13 @@ public class YabmRuntime {
                     + "open the printed URL, and enter the code to enable cloud backups.";
         }
         return null;
+    }
+
+    private String targetLabel(YabmConfig cfg) {
+        if ("shared".equals(cfg.onedriveStorage()) && !cfg.onedriveShareUrl().isBlank()) {
+            return "shared/<share link>";
+        }
+        return cfg.onedriveStorage() + "/" + cfg.onedriveFolder();
     }
 
     private void rebuildRunner() {

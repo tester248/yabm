@@ -47,6 +47,7 @@ class ConfigManagerTest {
         Path p = tmp.resolve("round.json");
         YabmConfig in = new YabmConfig(120, false, Path.of("bk"), java.util.List.of("a", "b"),
                 true, false, 5, 9, "client-123", "drive", "Documents/Minecraft",
+                "https://onedrive.live.com/shared?id=abc",
                 "snap-", "yyyyMMdd-HHmmss", "UTC");
         new ConfigManager().save(p, in);
         assertEquals(in, new ConfigManager().load(p));
@@ -106,6 +107,21 @@ class ConfigManagerTest {
         assertEquals(30, cfg.intervalMinutes());
         assertEquals("drive", cfg.onedriveStorage());
         assertEquals("Documents/Minecraft", cfg.onedriveFolder());
+    }
+
+    @Test
+    void parsesShareUrlAndTrims() throws Exception {
+        Path p = tmp.resolve("share.json");
+        Files.writeString(p, """
+                {
+                  "onedriveStorage": "shared",
+                  "onedriveFolder": "ignored",
+                  "onedriveShareUrl": "  https://onedrive.live.com/shared?id=abc  "
+                }
+                """);
+        YabmConfig cfg = new ConfigManager().load(p);
+        assertEquals("shared", cfg.onedriveStorage());
+        assertEquals("https://onedrive.live.com/shared?id=abc", cfg.onedriveShareUrl());
     }
 
     @Test
