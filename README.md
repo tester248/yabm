@@ -145,6 +145,12 @@ token has drive-wide capability in these modes — accept that risk deliberately
 `/yabm status` shows the resolved target (e.g. `target: drives/Documents/Minecraft`)
 and the active naming scheme (e.g. `naming: yabm-<epoch>.zip`).
 
+For `shared` mode, the folder is addressed through the sharer's drive; some
+personal-account shares only resolve through your own drive's share binding,
+so YABM probes both routes automatically and logs which one works
+(`Shared folder '...' reachable via ...`). If a share can't be reached at
+all, uploads are queued locally and the log lists every route that was tried.
+
 ## Backup file naming
 
 Names follow `<backupPrefix><timestamp>.zip`. The timestamp is either the
