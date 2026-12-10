@@ -148,7 +148,7 @@ class OneDriveCloudTargetTest {
     @Test
     void sharedModeResolvesSharedWithMe() {
         transport.sharedWithMeBody = """
-                {"value":[{"remoteItem":{"id":"sh1","name":"My SMP Backups",
+                {"value":[{"id":"top1","remoteItem":{"id":"sh1","name":"My SMP Backups",
                  "parentReference":{"driveId":"d1"}}}]}
                 """;
         OneDriveCloudTarget t = target(List.of(), "shared", "My SMP Backups");
@@ -173,12 +173,51 @@ class OneDriveCloudTargetTest {
     }
 
     @Test
+    void sharedModeFallsBackToLocalShareIdWhenDriveRouteProbeFails() {
+        transport.sharedWithMeBody = """
+                {"value":[{"id":"top1","remoteItem":{"id":"sh1","name":"All Minecraft Servers Backups Live",
+                 "parentReference":{"driveId":"d1"}}}]}
+                """;
+        transport.probe404.add(GRAPH + "/drives/d1/items/sh1:/children?$select=name,id&$top=1");
+        OneDriveCloudTarget t = target(List.of(), "shared", "All Minecraft Servers Backups Live");
+
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/me/drive/items/top1:/yabm-1000.zip:/createUploadSession")),
+                "upload must fall back to the share binding route: " + transport.urls);
+
+        assertEquals(List.of("yabm-1000.zip"), t.listRemoteNames());
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/me/drive/items/top1:/children")),
+                "children must be listed via the share binding route: " + transport.urls);
+
+        // Child items live in the sharer's drive; delete still targets it.
+        t.deleteRemote("yabm-1000.zip");
+        assertTrue(transport.deletedUrls.stream().anyMatch(u -> u.contains(
+                        "/drives/d1/items/id-yabm-1000.zip")),
+                "delete must target the sharer's drive item: " + transport.deletedUrls);
+    }
+
+    @Test
     void sharedFolderMissingFailsGracefully() {
         transport.sharedWithMeBody = """
                 {"value":[{"remoteItem":{"id":"sh9","name":"Other Folder",
                  "parentReference":{"driveId":"d9"}}}]}
                 """;
         OneDriveCloudTarget t = target(List.of(), "shared", "No Such Folder");
+        assertFalse(t.upload(zip, "yabm-1000.zip"));
+        assertTrue(t.listRemoteNames().isEmpty());
+    }
+
+    @Test
+    void sharedFolderUnreachableOnBothRoutesFailsGracefully() {
+        transport.sharedWithMeBody = """
+                {"value":[{"id":"top1","remoteItem":{"id":"sh1","name":"My SMP Backups",
+                 "parentReference":{"driveId":"d1"}}}]}
+                """;
+        transport.probe404.add(GRAPH + "/drives/d1/items/sh1:/children?$select=name,id&$top=1");
+        transport.probe404.add(GRAPH + "/me/drive/items/top1:/children?$select=name,id&$top=1");
+        OneDriveCloudTarget t = target(List.of(), "shared", "My SMP Backups");
         assertFalse(t.upload(zip, "yabm-1000.zip"));
         assertTrue(t.listRemoteNames().isEmpty());
     }
@@ -203,6 +242,7 @@ class OneDriveCloudTargetTest {
         List<String> urls = new ArrayList<>();
         List<String> createdFolders = new ArrayList<>();
         java.util.Set<String> children404 = new java.util.HashSet<>();
+        java.util.Set<String> probe404 = new java.util.HashSet<>();
         String sharedWithMeBody = null;
         int getCalls = 0;
         boolean lastPutHadSession = false;
@@ -242,7 +282,7 @@ class OneDriveCloudTargetTest {
             if (url.contains("sharedWithMe")) {
                 return new GraphResponse(200, sharedWithMeBody != null ? sharedWithMeBody : "{\"value\":[]}");
             }
-            if (children404.contains(url)) {
+            if (children404.contains(url) || probe404.contains(url)) {
                 return new GraphResponse(404, "{}");
             }
             if (getCalls < listBodies.size()) {

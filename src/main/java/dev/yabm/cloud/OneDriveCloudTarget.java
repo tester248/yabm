@@ -94,7 +94,7 @@ public class OneDriveCloudTarget implements CloudTarget {
             long size = Files.size(localFile);
             String body = "{\"item\":{\"@microsoft.graph.conflictBehavior\":\"replace\"}}";
             GraphResponse session = transport.post(
-                    uploadSessionUrl(remoteName), body,
+                    uploadSessionUrl(remoteName, token), body,
                     Map.of("Authorization", "Bearer " + token.accessToken(),
                             "Content-Type", "application/json"));
             if (!session.ok()) {
@@ -147,7 +147,11 @@ public class OneDriveCloudTarget implements CloudTarget {
         if (id == null) {
             return;
         }
-        transport.delete(deleteUrl(id),
+        String url = deleteUrl(id, token);
+        if (url == null) {
+            return;
+        }
+        transport.delete(url,
                 Map.of("Authorization", "Bearer " + token.accessToken()));
     }
 
@@ -158,7 +162,7 @@ public class OneDriveCloudTarget implements CloudTarget {
             return List.of();
         }
         List<String> names = new ArrayList<>();
-        String url = childrenUrl();
+        String url = childrenUrl(token);
         if (url == null) {
             return List.of();
         }
@@ -205,24 +209,24 @@ public class OneDriveCloudTarget implements CloudTarget {
     }
 
     /** The URL listing children of the configured target folder; null if unresolvable. */
-    private String childrenUrl() {
+    private String childrenUrl(TokenPair token) {
         if ("shared".equals(storageMode)) {
-            SharedLoc loc = resolveSharedLoc();
-            return loc == null ? null : GRAPH + "/drives/" + loc.driveId()
-                    + "/items/" + loc.itemId() + ":/children?$select=name,id&$top=200";
+            ShareAddress address = ensureSharedAddress(token);
+            return address == null ? null : GRAPH + address.itemAddress()
+                    + ":/children?$select=name,id&$top=200";
         }
         String base = "drive".equals(storageMode) ? DRIVE_ROOT : APPROOT;
         return base + ":/" + (folder.isEmpty() ? "" : encodePath(folder) + ":/")
                 + "children?$select=name,id&$top=200";
     }
 
-    private String uploadSessionUrl(String remoteName) {
+    private String uploadSessionUrl(String remoteName, TokenPair token) {
         if ("shared".equals(storageMode)) {
-            SharedLoc loc = resolveSharedLoc();
-            if (loc == null) {
+            ShareAddress address = ensureSharedAddress(token);
+            if (address == null) {
                 throw new IllegalStateException("Shared folder not found: " + folder);
             }
-            return GRAPH + "/drives/" + loc.driveId() + "/items/" + loc.itemId()
+            return GRAPH + address.itemAddress()
                     + ":/" + encodePath(remoteName) + ":/createUploadSession";
         }
         String base = "drive".equals(storageMode) ? DRIVE_ROOT : APPROOT;
@@ -230,13 +234,16 @@ public class OneDriveCloudTarget implements CloudTarget {
                 + encodePath(remoteName) + ":/createUploadSession";
     }
 
-    private String deleteUrl(String itemId) {
+    private String deleteUrl(String itemId, TokenPair token) {
         if ("shared".equals(storageMode)) {
-            SharedLoc loc = resolveSharedLoc();
-            if (loc == null) {
+            ShareAddress address = ensureSharedAddress(token);
+            if (address == null) {
                 return null;
             }
-            return GRAPH + "/drives/" + loc.driveId() + "/items/" + itemId;
+            if (address.ownerDriveId() != null && !address.ownerDriveId().isBlank()) {
+                return GRAPH + "/drives/" + address.ownerDriveId() + "/items/" + itemId;
+            }
+            return GRAPH + "/me/drive/items/" + itemId;
         }
         return GRAPH + "/me/drive/items/" + itemId;
     }
@@ -271,8 +278,24 @@ public class OneDriveCloudTarget implements CloudTarget {
         }
     }
 
-    private record SharedLoc(String driveId, String itemId) {
+    private record SharedLoc(String driveId, String itemId, String topLevelId) {
     }
+
+    /**
+     * A reachable address for the shared folder. Two routes are possible and
+     * are probed in order:
+     * <ul>
+     *   <li>the sharer's drive: {@code /drives/{driveId}/items/{itemId}}</li>
+     *   <li>the share binding in our own drive: {@code /me/drive/items/{topLevelId}}</li>
+     * </ul>
+     * Personal-account shares sometimes only resolve through one of them.
+     * {@code ownerDriveId} is the sharer's drive id; child item IDs live in
+     * that drive regardless of which route is used.
+     */
+    private record ShareAddress(String itemAddress, String ownerDriveId) {
+    }
+
+    private volatile ShareAddress activeShareAddress;
 
     private SharedLoc resolveSharedLoc() {
         SharedLoc cached = sharedLoc;
@@ -302,10 +325,15 @@ public class OneDriveCloudTarget implements CloudTarget {
                 String name = remote.has("name") ? remote.get("name").getAsString() : "";
                 available.add(name);
                 if (folder.equalsIgnoreCase(name)) {
-                    String driveId = remote.getAsJsonObject("parentReference")
-                            .get("driveId").getAsString();
-                    String itemId = remote.get("id").getAsString();
-                    sharedLoc = new SharedLoc(driveId, itemId);
+                    String driveId = "";
+                    String itemId = remote.has("id") ? remote.get("id").getAsString() : "";
+                    if (remote.has("parentReference") && remote.getAsJsonObject("parentReference")
+                            .has("driveId")) {
+                        driveId = remote.getAsJsonObject("parentReference")
+                                .get("driveId").getAsString();
+                    }
+                    String topLevelId = o.has("id") ? o.get("id").getAsString() : "";
+                    sharedLoc = new SharedLoc(driveId, itemId, topLevelId);
                     return sharedLoc;
                 }
             }
@@ -317,8 +345,44 @@ public class OneDriveCloudTarget implements CloudTarget {
         }
     }
 
+    /**
+     * Returns a working address for the shared folder, probing candidate
+     * routes against the Graph until one responds successfully. The result
+     * is cached until the token changes.
+     */
+    private ShareAddress ensureSharedAddress(TokenPair token) {
+        ShareAddress cached = activeShareAddress;
+        if (cached != null) {
+            return cached;
+        }
+        SharedLoc loc = resolveSharedLoc();
+        if (loc == null) {
+            return null;
+        }
+        List<String> candidates = new ArrayList<>();
+        if (loc.driveId() != null && !loc.driveId().isBlank()
+                && loc.itemId() != null && !loc.itemId().isBlank()) {
+            candidates.add("/drives/" + loc.driveId() + "/items/" + loc.itemId());
+        }
+        if (loc.topLevelId() != null && !loc.topLevelId().isBlank()) {
+            candidates.add("/me/drive/items/" + loc.topLevelId());
+        }
+        for (String candidate : candidates) {
+            GraphResponse probe = transport.get(GRAPH + candidate + ":/children?$select=name,id&$top=1",
+                    Map.of("Authorization", "Bearer " + token.accessToken()));
+            if (probe.ok()) {
+                activeShareAddress = new ShareAddress(candidate, loc.driveId());
+                LOGGER.info("Shared folder '{}' reachable via {}", folder, candidate);
+                return activeShareAddress;
+            }
+            LOGGER.warn("Shared folder probe failed for {}: HTTP {}", candidate, probe.statusCode());
+        }
+        LOGGER.warn("Shared folder '{}' not reachable via any route: {}", folder, candidates);
+        return null;
+    }
+
     private String remoteId(String remoteName, TokenPair token) {
-        String url = childrenUrl();
+        String url = childrenUrl(token);
         if (url == null) {
             return null;
         }
