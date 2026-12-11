@@ -218,8 +218,7 @@ public class OneDriveCloudTarget implements CloudTarget {
     private String childrenUrl(TokenPair token) {
         if ("shared".equals(storageMode)) {
             ShareAddress address = ensureSharedAddress(token);
-            return address == null ? null : GRAPH + address.itemAddress()
-                    + ":/children?$select=name,id&$top=200";
+            return address == null ? null : GRAPH + address.childrenPath() + "?$select=name,id&$top=200";
         }
         String base = "drive".equals(storageMode) ? DRIVE_ROOT : APPROOT;
         return base + ":/" + (folder.isEmpty() ? "" : encodePath(folder) + ":/")
@@ -230,10 +229,10 @@ public class OneDriveCloudTarget implements CloudTarget {
         if ("shared".equals(storageMode)) {
             ShareAddress address = ensureSharedAddress(token);
             if (address == null) {
-                throw new IllegalStateException("Shared folder not found: " + folder);
+                throw new IllegalStateException("Shared folder not found (set onedriveShareUrl "
+                        + "or onedriveFolder): " + folder);
             }
-            return GRAPH + address.itemAddress()
-                    + ":/" + encodePath(remoteName) + ":/createUploadSession";
+            return GRAPH + address.uploadSessionPath(encodePath(remoteName));
         }
         String base = "drive".equals(storageMode) ? DRIVE_ROOT : APPROOT;
         return base + ":/" + (folder.isEmpty() ? "" : encodePath(folder) + "/")
@@ -289,21 +288,25 @@ public class OneDriveCloudTarget implements CloudTarget {
     }
 
     /**
-     * A reachable address for the shared folder. Routes are probed in order:
+     * A reachable address for the shared folder. Graph addresses items under a
+     * drive id two ways, with different URL shapes:
      * <ul>
-     *   <li>the sharer's drive by item id:
-     *       {@code /drives/{driveId}/items/{itemId}}</li>
-     *   <li>the share binding in our own drive:
-     *       {@code /me/drive/items/{topLevelId}}</li>
-     *   <li>the sharer's drive by folder path (from
-     *       {@code parentReference.path}):
-     *       {@code /drives/{driveId}/root:{/path/to/folder}}</li>
+     *   <li>id-based: {@code /drives/{d}/items/{id}} → children at
+     *       {@code /children}, uploads at {@code :/{file}:/createUploadSession}</li>
+     *   <li>path-based: {@code /drives/{d}/root:/path/to/folder} → children at
+     *       {@code :/children}, uploads at {@code /{file}:/createUploadSession}</li>
      * </ul>
-     * Personal-account shares frequently only resolve through one of them.
-     * {@code ownerDriveId} is the sharer's drive id; child item IDs live in
-     * that drive regardless of which route is used.
+     * Personal-account shares are not always addressable by id; both are tried.
      */
-    private record ShareAddress(String itemAddress, String ownerDriveId) {
+    private record ShareAddress(String base, boolean pathBased, String ownerDriveId) {
+
+        String childrenPath() {
+            return base + (pathBased ? ":/children" : "/children");
+        }
+
+        String uploadSessionPath(String encodedFile) {
+            return base + (pathBased ? "/" : ":/") + encodedFile + ":/createUploadSession";
+        }
     }
 
     private volatile ShareAddress activeShareAddress;
@@ -343,7 +346,7 @@ public class OneDriveCloudTarget implements CloudTarget {
                 }
                 String name = remote.has("name") ? remote.get("name").getAsString() : "";
                 available.add(name);
-                if (folder.equalsIgnoreCase(name)) {
+                if (!folder.isEmpty() && folder.equalsIgnoreCase(name)) {
                     String driveId = "";
                     String itemId = remote.has("id") ? remote.get("id").getAsString() : "";
                     if (remote.has("parentReference") && remote.getAsJsonObject("parentReference")
@@ -396,16 +399,18 @@ public class OneDriveCloudTarget implements CloudTarget {
 
     /**
      * Resolves a sharing link via the official Graph endpoint:
-     * {@code GET /shares/{base64url(link)}}. The configured link may come
-     * from a browser address bar and already be percent-encoded, so it is
-     * decoded once first to recover the canonical URL before base64.
+     * {@code GET /shares/u!{base64url(link)}/driveItem}. The share id must be
+     * prefixed with {@code u!} (verified against the live API: a bare
+     * base64url is rejected with 400). The configured link may come from a
+     * browser address bar and already be percent-encoded, so it is decoded
+     * once first.
      */
     private SharedLoc resolveShareUrl(TokenPair token) {
         try {
             String canonical = decodeOnce(shareUrl);
-            String encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+            String encoded = "u!" + java.util.Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            GraphResponse res = transport.get(GRAPH + "/shares/" + encoded,
+            GraphResponse res = transport.get(GRAPH + "/shares/" + encoded + "/driveItem",
                     Map.of("Authorization", "Bearer " + token.accessToken()));
             if (!res.ok()) {
                 LOGGER.warn("Share link resolution failed: HTTP {}", res.statusCode());
@@ -445,31 +450,35 @@ public class OneDriveCloudTarget implements CloudTarget {
         if (loc == null) {
             return null;
         }
-        List<String> candidates = new ArrayList<>();
+        List<ShareAddress> candidates = new ArrayList<>();
         if (loc.driveId() != null && !loc.driveId().isBlank()
                 && loc.itemId() != null && !loc.itemId().isBlank()) {
-            candidates.add("/drives/" + loc.driveId() + "/items/" + loc.itemId());
+            candidates.add(new ShareAddress("/drives/" + loc.driveId() + "/items/" + loc.itemId(),
+                    false, loc.driveId()));
+        }
+        if (loc.driveId() != null && !loc.driveId().isBlank()
+                && loc.ownerFolderPath() != null && !loc.ownerFolderPath().isBlank()
+                && loc.name() != null && !loc.name().isBlank()) {
+            candidates.add(new ShareAddress("/drives/" + loc.driveId() + "/root:"
+                    + encodeSegments(loc.ownerFolderPath() + "/" + loc.name()), true, loc.driveId()));
         }
         if (loc.topLevelId() != null && !loc.topLevelId().isBlank()) {
-            candidates.add("/me/drive/items/" + loc.topLevelId());
+            candidates.add(new ShareAddress("/me/drive/items/" + loc.topLevelId(), false,
+                    loc.driveId() == null ? "" : loc.driveId()));
         }
-        if (loc.ownerFolderPath() != null && !loc.ownerFolderPath().isBlank()
-                && loc.name() != null && !loc.name().isBlank()
-                && loc.driveId() != null && !loc.driveId().isBlank()) {
-            candidates.add("/drives/" + loc.driveId() + "/root:"
-                    + encodeSegments(loc.ownerFolderPath() + "/" + loc.name()));
-        }
-        for (String candidate : candidates) {
-            GraphResponse probe = transport.get(GRAPH + candidate + ":/children?$select=name,id&$top=1",
+        for (ShareAddress candidate : candidates) {
+            GraphResponse probe = transport.get(
+                    GRAPH + candidate.childrenPath() + "?$select=name,id&$top=1",
                     Map.of("Authorization", "Bearer " + token.accessToken()));
             if (probe.ok()) {
-                activeShareAddress = new ShareAddress(candidate, loc.driveId());
-                LOGGER.info("Shared folder '{}' reachable via {}", folder, candidate);
+                activeShareAddress = candidate;
+                LOGGER.info("Shared folder '{}' reachable via {}", loc.name(), candidate.base());
                 return activeShareAddress;
             }
-            LOGGER.warn("Shared folder probe failed for {}: HTTP {}", candidate, probe.statusCode());
+            LOGGER.warn("Shared folder probe failed for {}: HTTP {}", candidate.base(),
+                    probe.statusCode());
         }
-        LOGGER.warn("Shared folder '{}' not reachable via any route: {}", folder, candidates);
+        LOGGER.warn("Shared folder '{}' not reachable via any route", loc.name());
         return null;
     }
 

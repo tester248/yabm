@@ -64,8 +64,10 @@
 
   // Optional OneDrive sharing link, used in "shared" mode. Get it by
   // right-clicking the folder in OneDrive (web or desktop) → Share →
-  // Copy link, then paste it here, e.g.:
-  //   "https://onedrive.live.com/shared?id=..."
+  // Copy link. It should start with https://1drv.ms/ , like:
+  //   "https://1drv.ms/f/c/686d3080d0b09a65/IgDa_IhCA2wUSZS_kmy8vEf9AUfLzIUV3bYWAlObFL-xuKc?e=5qeFCe"
+  // Do NOT paste the browser address-bar URL (onedrive.live.com/shared?id=...)
+  // that this link opens into - the API cannot resolve that form.
   // When set, this takes precedence over onedriveFolder.
   "onedriveShareUrl": "",
 

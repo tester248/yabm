@@ -136,9 +136,12 @@ The `onedriveStorage` mode chooses where uploads land:
   `onedriveFolder: "Documents/Minecraft"` (created automatically). This
   requires the broader `Files.ReadWrite` scope.
 - **`shared`** — a folder someone shared with you. **Best**: right-click the
-  folder in OneDrive → Share → Copy link, and paste it in `onedriveShareUrl`
-  (exact, no ambiguity). Or set `onedriveFolder` to its display name, e.g.
-  `"My SMP Backups"`. Requires `Files.ReadWrite`.
+  folder in OneDrive → Share → Copy link, and paste it in `onedriveShareUrl`.
+  It should look like
+  `https://1drv.ms/f/c/.../Ig...?e=...` — do **not** paste the
+  `onedrive.live.com/shared?id=...` URL that it opens into in a browser; the
+  Graph API cannot resolve that form. Or set `onedriveFolder` to the folder's
+  display name as a fallback. Requires `Files.ReadWrite`.
 
 Switching to `drive` or `shared` changes the OAuth scope, so re-run
 `/yabm unlink` then `/yabm link` to re-consent. The mod still only deletes
@@ -150,9 +153,10 @@ and the active naming scheme (e.g. `naming: yabm-<epoch>.zip`).
 
 For `shared` mode, the folder can be configured two ways:
 
-- `onedriveShareUrl` — paste the folder's OneDrive **Share link** (right-click
-  → Share → Copy link). This is resolved via Graph's official `/shares`
-  endpoint, so it is exact and unambiguous. Recommended.
+- `onedriveShareUrl` — paste the folder's OneDrive **Share link**
+  (right-click → Share → Copy link; it starts with `https://1drv.ms/`). This
+  is resolved via Graph's official `/shares` endpoint, so it is exact and
+  unambiguous. Recommended.
 - `onedriveFolder` — the folder's display name as it appears in "Shared with
   me". YABM then probes several routes; on some personal-account shares a path
   route is required, and the log notes which one worked
