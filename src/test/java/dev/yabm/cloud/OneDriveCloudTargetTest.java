@@ -358,6 +358,9 @@ class OneDriveCloudTargetTest {
 
         public GraphResponse get(String url, Map<String, String> headers) {
             urls.add(url);
+            if (url.contains("/shares/")) {
+                return new GraphResponse(sharesStatus, sharesBody != null ? sharesBody : "{}");
+            }
             if (url.contains("sharedWithMe")) {
                 return new GraphResponse(200, sharedWithMeBody != null ? sharedWithMeBody : "{\"value\":[]}");
             }
