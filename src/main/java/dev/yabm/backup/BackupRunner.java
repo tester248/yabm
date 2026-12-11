@@ -111,10 +111,7 @@ public class BackupRunner {
     }
 
     private Result createNewBackup() {
-        if (!config.uploadToOnedrive() && !cloud.listRemoteNames().isEmpty()) {
-            // remote list used only for pruning; harmless if upload disabled
-        }
-
+        notify.accept("Backup started: saving and archiving the server directory...");
         ArchiveResult archive;
         saveCoordinator.freezeWrites();
         try {
@@ -124,6 +121,8 @@ public class BackupRunner {
         }
 
         String remoteName = archive.archivePath().getFileName().toString();
+        notify.accept("Archive created: " + remoteName + " ("
+                + (archive.bytes() / (1024 * 1024)) + " MB, " + archive.entryCount() + " entries)");
         if (config.uploadToOnedrive()) {
             if (!cloud.upload(archive.archivePath(), remoteName)) {
                 List<PendingBackup> pending = new ArrayList<>(journal.load(journalPath));
