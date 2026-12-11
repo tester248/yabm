@@ -30,7 +30,16 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+      MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID }}
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
       - uses: actions/download-artifact@v5
         with:
           name: yabm-jar
@@ -43,3 +52,6 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" dist/*.jar \
             --title "YABM ${GITHUB_REF_NAME}" \
             --generate-notes
+      - name: Publish to Modrinth
+        if: env.MODRINTH_TOKEN != ''
+        run: ./gradlew modrinth
