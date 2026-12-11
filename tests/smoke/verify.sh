@@ -167,7 +167,7 @@ cat >"$TEST_DIR/config/yabm.json" <<'EOF'
 EOF
 
 # ------------------------------------------------------------------- start --
-log "Starting Fabric 26.2 test server"
+log "Starting Fabric test server"
 start_server "$TEST_DIR" "$TEST_DIR/console.log"
 grep -q "YABM initialized" "$TEST_DIR/console.log" \
     || die "mod did not initialize"
