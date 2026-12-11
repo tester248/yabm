@@ -383,14 +383,14 @@ public class OneDriveCloudTarget implements CloudTarget {
 
     /**
      * Resolves a sharing link via the official Graph endpoint:
-     * {@code POST /shares/{base64url(link)}}. This is the canonical way to
+     * {@code GET /shares/{base64url(link)}}. This is the canonical way to
      * address a share and is exact (no name matching).
      */
     private SharedLoc resolveShareUrl(TokenPair token) {
         try {
             String encoded = java.util.Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(shareUrl.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            GraphResponse res = transport.post(GRAPH + "/shares/" + encoded, "",
+            GraphResponse res = transport.get(GRAPH + "/shares/" + encoded,
                     Map.of("Authorization", "Bearer " + token.accessToken()));
             if (!res.ok()) {
                 LOGGER.warn("Share link resolution failed: HTTP {}", res.statusCode());
