@@ -1,5 +1,6 @@
 plugins {
     id 'net.fabricmc.fabric-loom' version '1.17.21'
+    id 'com.modrinth.minotaur' version '2.10.0'
     id 'java'
 }
 
@@ -41,5 +42,26 @@ processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') {
         expand version: project.version
+    }
+}
+
+// Modrinth publishing: `MODRINTH_TOKEN=... ./gradlew modrinth`
+// The project itself is created once on modrinth.com; its ID goes in
+// gradle.properties (modrinth_project_id) or the MODRINTH_PROJECT_ID env var.
+modrinth {
+    token = System.getenv('MODRINTH_TOKEN') ?: ''
+    projectId = System.getenv('MODRINTH_PROJECT_ID')
+            ?: (project.findProperty('modrinth_project_id') ?: '')
+    versionNumber = project.mod_version
+    versionName = "YABM ${project.mod_version}"
+    versionType = 'release'
+    uploadFile = tasks.jar
+    gameVersions = ['26.2', '26.3']
+    loaders = ['fabric']
+    changelog = provider {
+        "Release notes: https://github.com/tester248/yabm/releases/tag/v${project.mod_version}"
+    }
+    dependencies {
+        required.project 'fabric-api'
     }
 }
