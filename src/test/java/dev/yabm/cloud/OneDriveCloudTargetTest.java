@@ -167,7 +167,7 @@ class OneDriveCloudTargetTest {
         List<String> names = t.listRemoteNames();
         assertEquals(List.of("yabm-1000.zip"), names);
         assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
-                        "/drives/d1/items/sh1:/children")),
+                        "/drives/d1/items/sh1/children")),
                 "children must be listed from the shared folder: " + transport.urls);
 
         t.deleteRemote("yabm-1000.zip");
@@ -182,7 +182,7 @@ class OneDriveCloudTargetTest {
                 {"value":[{"id":"top1","remoteItem":{"id":"sh1","name":"All Minecraft Servers Backups Live",
                  "parentReference":{"driveId":"d1"}}}]}
                 """;
-        transport.probe404.add(GRAPH + "/drives/d1/items/sh1:/children?$select=name,id&$top=1");
+        transport.probe404.add(GRAPH + "/drives/d1/items/sh1/children?$select=name,id&$top=1");
         OneDriveCloudTarget t = target(List.of(), "shared", "All Minecraft Servers Backups Live");
 
         assertTrue(t.upload(zip, "yabm-1000.zip"));
@@ -192,7 +192,7 @@ class OneDriveCloudTargetTest {
 
         assertEquals(List.of("yabm-1000.zip"), t.listRemoteNames());
         assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
-                        "/me/drive/items/top1:/children")),
+                        "/me/drive/items/top1/children")),
                 "children must be listed via the share binding route: " + transport.urls);
 
         // Child items live in the sharer's drive; delete still targets it.
@@ -213,7 +213,7 @@ class OneDriveCloudTargetTest {
                 """;
         transport.probe404.add(GRAPH + "/drives/686d3080d0b09a65/items/"
                 + "686D3080D0B09A65!s4288fcda6c03491494bf926cbcbc47fd"
-                + ":/children?$select=name,id&$top=1");
+                + "/children?$select=name,id&$top=1");
         transport.probe404.add(GRAPH + "/me/drive/items/"
                 + "686D3080D0B09A65!s4288fcda6c03491494bf926cbcbc47fd"
                 + ":/children?$select=name,id&$top=1");
@@ -223,7 +223,7 @@ class OneDriveCloudTargetTest {
         assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
                         "/drives/686d3080d0b09a65/root:/Documents/Data/Server%20stuff"
                                 + "/All%20Minecraft%20Servers%20Backups%20Live"
-                                + ":/yabm-1000.zip:/createUploadSession")),
+                                + "/yabm-1000.zip:/createUploadSession")),
                 "upload must fall back to the owner-drive path route: " + transport.urls);
 
         assertEquals(List.of("yabm-1000.zip"), t.listRemoteNames());
@@ -248,8 +248,8 @@ class OneDriveCloudTargetTest {
                 "https://onedrive.live.com/shared?id=abc123");
 
         assertTrue(t.upload(zip, "yabm-1000.zip"));
-        assertTrue(transport.urls.stream().anyMatch(u -> u.contains("/shares/")),
-                "share link must be resolved via /shares: " + transport.urls);
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains("/shares/u!") && u.endsWith("/driveItem")),
+                "share link must be resolved via /shares/u!.../driveItem: " + transport.urls);
         assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
                         "/drives/d1/items/it1:/yabm-1000.zip:/createUploadSession")),
                 "upload must target the folder resolved from the share link: " + transport.urls);
@@ -291,7 +291,8 @@ class OneDriveCloudTargetTest {
                 + "/Data/Server stuff&listurl=/personal/686d3080d0b09a65";
         String expectedB64 = java.util.Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        assertTrue(sharesCall.endsWith(expectedB64), "expected base64 of decoded URL: " + sharesCall);
+        assertTrue(sharesCall.contains("/shares/u!" + expectedB64 + "/driveItem"),
+                "expected u! + base64url of decoded URL: " + sharesCall);
     }
 
     @Test
@@ -302,8 +303,8 @@ class OneDriveCloudTargetTest {
                 {"value":[{"id":"top1","remoteItem":{"id":"sh1","name":"All Minecraft Servers Backups Live",
                  "parentReference":{"driveId":"d1","path":"/drive/root:/Documents/Data/Server stuff"}}}]}
                 """;
-        transport.probe404.add(GRAPH + "/drives/d1/items/sh1:/children?$select=name,id&$top=1");
-        transport.probe404.add(GRAPH + "/me/drive/items/top1:/children?$select=name,id&$top=1");
+        transport.probe404.add(GRAPH + "/drives/d1/items/sh1/children?$select=name,id&$top=1");
+        transport.probe404.add(GRAPH + "/me/drive/items/top1/children?$select=name,id&$top=1");
         // In production both the share link and the folder name are usually set.
         OneDriveCloudTarget t = target(List.of(), "shared", "All Minecraft Servers Backups Live",
                 "https://onedrive.live.com/shared?id=bad");
@@ -312,7 +313,7 @@ class OneDriveCloudTargetTest {
         assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
                         "/drives/d1/root:/Documents/Data/Server%20stuff"
                                 + "/All%20Minecraft%20Servers%20Backups%20Live"
-                                + ":/yabm-1000.zip:/createUploadSession")),
+                                + "/yabm-1000.zip:/createUploadSession")),
                 "must fall back to owner-drive path route: " + transport.urls);
     }
 
@@ -333,8 +334,8 @@ class OneDriveCloudTargetTest {
                 {"value":[{"id":"top1","remoteItem":{"id":"sh1","name":"My SMP Backups",
                  "parentReference":{"driveId":"d1"}}}]}
                 """;
-        transport.probe404.add(GRAPH + "/drives/d1/items/sh1:/children?$select=name,id&$top=1");
-        transport.probe404.add(GRAPH + "/me/drive/items/top1:/children?$select=name,id&$top=1");
+        transport.probe404.add(GRAPH + "/drives/d1/items/sh1/children?$select=name,id&$top=1");
+        transport.probe404.add(GRAPH + "/me/drive/items/top1/children?$select=name,id&$top=1");
         OneDriveCloudTarget t = target(List.of(), "shared", "My SMP Backups");
         assertFalse(t.upload(zip, "yabm-1000.zip"));
         assertTrue(t.listRemoteNames().isEmpty());
