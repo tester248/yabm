@@ -157,6 +157,19 @@ class BackupRunnerTest {
         assertEquals(3, cloud.remoteNames.stream().filter(n -> n.startsWith("yabm-")).count());
     }
 
+    @Test
+    void notificationsOnStartArchiveAndCompletion() throws Exception {
+        archiver.remoteName = "yabm-42.zip";
+        cloud.uploadResult = true;
+
+        assertEquals(BackupRunner.Result.RAN, runner().run());
+
+        String text = notes.toString();
+        assertTrue(text.contains("Backup started"), text);
+        assertTrue(text.contains("Archive created: yabm-42.zip"), text);
+        assertTrue(text.contains("Backup complete: yabm-42.zip"), text);
+    }
+
     private BackupJournal backupJournal() {
         return new BackupJournal();
     }
