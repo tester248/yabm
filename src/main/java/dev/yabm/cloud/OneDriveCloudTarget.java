@@ -318,8 +318,12 @@ public class OneDriveCloudTarget implements CloudTarget {
             return null;
         }
         if (!shareUrl.isBlank()) {
-            sharedLoc = resolveShareUrl(token);
-            return sharedLoc;
+            SharedLoc viaLink = resolveShareUrl(token);
+            if (viaLink != null) {
+                sharedLoc = viaLink;
+                return viaLink;
+            }
+            LOGGER.warn("Share link resolution failed; falling back to name-based lookup");
         }
         try {
             GraphResponse res = transport.get(GRAPH + "/me/drive/sharedWithMe",
@@ -361,6 +365,15 @@ public class OneDriveCloudTarget implements CloudTarget {
         }
     }
 
+    /** Decodes percent-escapes once; no-op for already-clean strings. */
+    private static String decodeOnce(String s) {
+        try {
+            return java.net.URLDecoder.decode(s, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (RuntimeException e) {
+            return s;
+        }
+    }
+
     /** Extracts the folder path below the owner's drive root from parentReference.path. */
     private static String ownerFolderPath(JsonObject remote) {
         if (!remote.has("parentReference")) {
@@ -383,13 +396,15 @@ public class OneDriveCloudTarget implements CloudTarget {
 
     /**
      * Resolves a sharing link via the official Graph endpoint:
-     * {@code GET /shares/{base64url(link)}}. This is the canonical way to
-     * address a share and is exact (no name matching).
+     * {@code GET /shares/{base64url(link)}}. The configured link may come
+     * from a browser address bar and already be percent-encoded, so it is
+     * decoded once first to recover the canonical URL before base64.
      */
     private SharedLoc resolveShareUrl(TokenPair token) {
         try {
+            String canonical = decodeOnce(shareUrl);
             String encoded = java.util.Base64.getUrlEncoder().withoutPadding()
-                    .encodeToString(shareUrl.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    .encodeToString(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             GraphResponse res = transport.get(GRAPH + "/shares/" + encoded,
                     Map.of("Authorization", "Bearer " + token.accessToken()));
             if (!res.ok()) {

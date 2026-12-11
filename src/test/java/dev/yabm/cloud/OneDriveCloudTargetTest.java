@@ -273,6 +273,50 @@ class OneDriveCloudTargetTest {
     }
 
     @Test
+    void shareLinkWithPercentEscapesIsDecodedBeforeEncoding() {
+        transport.sharesBody = """
+                {"id":"it1","name":"My Backups Folder",
+                 "parentReference":{"driveId":"d1","path":"/drive/root:/Documents/Data/Backups"}}
+                """;
+        OneDriveCloudTarget t = target(List.of(), "shared", "",
+                "https://onedrive.live.com/shared?id=%2Fpersonal%2F0000000000000000%2FDocuments"
+                        + "%2FData%2FBackups&listurl=%2Fpersonal%2F0000000000000000");
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+        String sharesCall = transport.urls.stream()
+                .filter(u -> u.contains("/shares/"))
+                .findFirst().orElse("");
+        assertTrue(sharesCall.contains("/shares/"), "must call /shares: " + transport.urls);
+        // Compare against base64url of the *decoded* canonical URL.
+        String canonical = "https://onedrive.live.com/shared?id=/personal/0000000000000000/Documents"
+                + "/Data/Backups&listurl=/personal/0000000000000000";
+        String expectedB64 = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertTrue(sharesCall.endsWith(expectedB64), "expected base64 of decoded URL: " + sharesCall);
+    }
+
+    @Test
+    void shareLinkFailureFallsBackToNameRoute() {
+        transport.sharesBody = null;
+        transport.sharesStatus = 400;
+        transport.sharedWithMeBody = """
+                {"value":[{"id":"top1","remoteItem":{"id":"sh1","name":"My Backups Folder",
+                 "parentReference":{"driveId":"d1","path":"/drive/root:/Documents/Data/Backups"}}}]}
+                """;
+        transport.probe404.add(GRAPH + "/drives/d1/items/sh1:/children?$select=name,id&$top=1");
+        transport.probe404.add(GRAPH + "/me/drive/items/top1:/children?$select=name,id&$top=1");
+        // In production both the share link and the folder name are usually set.
+        OneDriveCloudTarget t = target(List.of(), "shared", "My Backups Folder",
+                "https://onedrive.live.com/shared?id=bad");
+
+        assertTrue(t.upload(zip, "yabm-1000.zip"));
+        assertTrue(transport.urls.stream().anyMatch(u -> u.contains(
+                        "/drives/d1/root:/Documents/Data/Backups"
+                                + "/My%20Backups%20Folder"
+                                + ":/yabm-1000.zip:/createUploadSession")),
+                "must fall back to owner-drive path route: " + transport.urls);
+    }
+
+    @Test
     void sharedFolderMissingFailsGracefully() {
         transport.sharedWithMeBody = """
                 {"value":[{"remoteItem":{"id":"sh9","name":"Other Folder",
