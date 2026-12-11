@@ -1,6 +1,6 @@
 # YABM — Yet Another Backup Mod
 
-A server-only Fabric mod for Minecraft 26.2 that backs up the **entire server
+A server-only Fabric mod for Minecraft 26.2/26.3 that backs up the **entire server
 directory** as a plain ZIP, uploads it to **OneDrive**, deletes the local copy
 after a confirmed upload, and keeps only the newest N backups in the cloud.
 
@@ -19,7 +19,7 @@ after a confirmed upload, and keeps only the newest N backups in the cloud.
 
 ## Requirements
 
-- Minecraft 26.2 (Java Edition dedicated server)
+- Minecraft 26.2 or 26.3 (Java Edition dedicated server)
 - Fabric Loader ≥ 0.19.3, Fabric API ≥ 0.157.0+26.2
 - Java 25
 - Outbound HTTPS to `graph.microsoft.com` and `login.microsoftonline.com`
@@ -221,7 +221,7 @@ All commands require admin (permission level 3) and run on the server:
 1. If players are online (or the gate is off) and a slot is due, the backup
    starts on a background thread.
 2. `/save-all flush` then `/save-off` run in one server-thread task. This
-   flushes the world and disables saving; on 26.2 `/save-off` also makes the
+   flushes the world and disables saving; on 26.2/26.3 `/save-off` also makes the
    chunk manager skip unload processing (verified during the smoke test), so
    chunks are not rewritten while the ZIP is being read.
 3. The whole server directory is streamed into
@@ -257,7 +257,7 @@ scratch directory and boots it as a working server.
 
 ## Smoke test
 
-`tests/smoke/verify.sh` runs an end-to-end check on a disposable Fabric 26.2
+`tests/smoke/verify.sh` runs an end-to-end check on a disposable Fabric
 server: commands, player gate, forced backup, `/save-off` ordering, ZIP
 integrity/exclusions, and restore-and-boot. See
 [`tests/smoke/README.md`](tests/smoke/README.md).
@@ -269,10 +269,13 @@ integrity/exclusions, and restore-and-boot. See
 # jar at build/libs/yabm-<version>.jar
 ```
 
-Requires JDK 25. The build pins Loom 1.17.21 and Minecraft 26.2; see
-`gradle.properties`. 26.3-ready: bump `minecraft_version`,
-`loader_version`, and `fabric_version` together, then run the tests and smoke
-script.
+Requires JDK 25. The build pins Loom 1.17.21 and Minecraft 26.3; see
+`gradle.properties`. The declared range is `>=26.2 <26.4`, and the same jar is
+smoke-tested on both 26.2 and 26.3 servers. To move to a newer Minecraft,
+bump `minecraft_version`, `loader_version`, and `fabric_version` together,
+then run the tests and smoke script.
+
+Releasing and publishing to Modrinth: see [PUBLISHING.md](PUBLISHING.md).
 
 ## Limitations
 
