@@ -48,7 +48,7 @@ class ConfigManagerTest {
         YabmConfig in = new YabmConfig(120, false, Path.of("bk"), java.util.List.of("a", "b"),
                 true, false, 5, 9, "client-123", "drive", "Documents/Minecraft",
                 "https://onedrive.live.com/shared?id=abc",
-                "snap-", "yyyyMMdd-HHmmss", "UTC");
+                false, "snap-", "yyyyMMdd-HHmmss", "UTC");
         new ConfigManager().save(p, in);
         assertEquals(in, new ConfigManager().load(p));
     }
@@ -154,6 +154,54 @@ class ConfigManagerTest {
         assertEquals("snap-", cfg.backupPrefix());
         assertEquals("yyyy-MM-dd-HHmmss", cfg.backupTimestampFormat());
         assertEquals("UTC", cfg.backupTimezoneId());
+    }
+
+    @Test
+    void migrateOldConfigAddsNewParamsWhileKeepingExistingValues() throws Exception {
+        Path p = tmp.resolve("old.json");
+        Files.writeString(p, """
+                {
+                  "intervalMinutes": 30,
+                  "myCustomKey": "keep me"
+                }
+                """);
+        YabmConfig cfg = new ConfigManager().load(p);
+
+        // New parameters now present with defaults.
+        assertEquals(false, cfg.debugMode());
+        assertEquals("yabm-", cfg.backupPrefix());
+        assertEquals("epoch", cfg.backupTimestampFormat());
+        // Existing values preserved.
+        assertEquals(30, cfg.intervalMinutes());
+        // Template comments preserved and unknown key retained in the rewritten file.
+        String after = Files.readString(p);
+        assertTrue(after.contains("// How often scheduled backups run"), after);
+        assertTrue(after.contains("\"myCustomKey\": \"keep me\""), after);
+        assertTrue(after.contains("\"debugMode\": false"), after);
+        assertTrue(after.contains("\"excludePaths\": [\"backups\", \"logs\"]"), after);
+    }
+
+    @Test
+    void currentConfigIsNotRewritten() throws Exception {
+        Path p = tmp.resolve("current.json");
+        new ConfigManager().writeDefaultConfig(p);
+        String before = Files.readString(p);
+        new ConfigManager().load(p);
+        assertEquals(before, Files.readString(p), "up-to-date config must not be rewritten");
+    }
+
+    @Test
+    void migrateKeepsUserValuesForExistingKeys() throws Exception {
+        Path p = tmp.resolve("partial.json");
+        Files.writeString(p, """
+                {"backupPrefix":"ctslts-","backupTimestampFormat":"yyyyMMdd-HHmmss"}
+                """);
+        YabmConfig cfg = new ConfigManager().load(p);
+        assertEquals("ctslts-", cfg.backupPrefix());
+        assertEquals("yyyyMMdd-HHmmss", cfg.backupTimestampFormat());
+        String after = Files.readString(p);
+        assertTrue(after.contains("\"backupPrefix\": \"ctslts-\""), after);
+        assertTrue(after.contains("\"debugMode\": false"), after);
     }
 
     @Test

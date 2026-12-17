@@ -22,6 +22,9 @@ import java.util.List;
  * @param onedriveShareUrl      optional OneDrive sharing link resolving the target
  *                              folder for "shared" mode (takes precedence over
  *                              onedriveFolder); e.g. https://onedrive.live.com/shared?id=...
+ * @param debugMode             show verbose per-step backup progress in chat
+ *                              (started/archive/pruned/completed). Default false:
+ *                              players only see errors and warnings.
  * @param backupPrefix          prefix for backup file names (default "yabm-")
  * @param backupTimestampFormat timestamp part: "epoch" (default) or a Java
  *                              date/time pattern such as "yyyy-MM-dd-HHmmss"
@@ -41,6 +44,7 @@ public record YabmConfig(
         String onedriveStorage,
         String onedriveFolder,
         String onedriveShareUrl,
+        boolean debugMode,
         String backupPrefix,
         String backupTimestampFormat,
         String backupTimezoneId
@@ -58,5 +62,5 @@ public record YabmConfig(
     public static final YabmConfig DEFAULTS = new YabmConfig(
             60, true, Path.of("backups"), List.of("backups", "logs"),
             true, true, 3, 6, DEFAULT_ONEDRIVE_CLIENT_ID, "approot", "", "",
-            "yabm-", "epoch", "");
+            false, "yabm-", "epoch", "");
 }

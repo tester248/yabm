@@ -53,11 +53,16 @@ public class YabmMod implements ModInitializer {
         MinecraftServerProbe probe = new MinecraftServerProbe();
         MinecraftSaveCoordinator saveCoordinator = new MinecraftSaveCoordinator();
         AtomicReference<MinecraftServer> serverRef = new AtomicReference<>();
+        AtomicReference<YabmRuntime> runtimeRef = new AtomicReference<>();
 
         Consumer<String> notify = message -> {
             LOGGER.info(message);
             MinecraftServer server = serverRef.get();
             if (server != null) {
+                YabmRuntime rt = runtimeRef.get();
+                if (rt != null && !rt.shouldBroadcast(message)) {
+                    return;
+                }
                 server.execute(() -> server.getPlayerList()
                         .broadcastSystemMessage(Component.literal("[YABM] " + message), false));
             }
@@ -77,6 +82,7 @@ public class YabmMod implements ModInitializer {
         YabmRuntime runtime = new YabmRuntime(serverRoot, configPath, configManager, transport,
                 cloud, new ZipArchiver(), saveCoordinator, probe, notify,
                 backupExecutor, backgroundTasks);
+        runtimeRef.set(runtime);
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, selection) ->
                 YabmCommands.register(dispatcher, runtime));
