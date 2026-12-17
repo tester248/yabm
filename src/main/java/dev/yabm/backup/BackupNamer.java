@@ -47,6 +47,27 @@ public class BackupNamer {
         return formatter == null;
     }
 
+    /** Names older than this (1 year) are not considered YABM files. */
+    static final long MAX_AGE_MILLIS = 365L * 24 * 60 * 60 * 1000;
+
+    /**
+     * True if the parsed epoch is a plausible backup timestamp (not in the
+     * future beyond skew, and not ancient), so an unrelated file that merely
+     * matches the prefix+pattern lexically is not treated as ours.
+     */
+    public static boolean isPlausibleEpoch(long epochMillis) {
+        if (epochMillis == Long.MIN_VALUE) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        return epochMillis <= now + 60_000L && now - epochMillis <= MAX_AGE_MILLIS;
+    }
+
+    /** True if a name parses as a plausible backup under this namer. */
+    public boolean isBackupName(String fileName) {
+        return isPlausibleEpoch(epochOf(fileName));
+    }
+
     /** Renders the file name for a given epoch millis. */
     public String name(long epochMillis) {
         return name(epochMillis, 0);

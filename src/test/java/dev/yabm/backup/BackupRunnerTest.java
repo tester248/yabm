@@ -122,14 +122,17 @@ class BackupRunnerTest {
         Files.writeString(backupDir.resolve("yabm-1.zip"), "data");
         archiver.remoteName = "yabm-1.zip";
         cloud.remoteNames = new ArrayList<>(List.of(
-                "yabm-1000.zip", "yabm-2000.zip", "yabm-3000.zip", "yabm-4000.zip"));
+                "yabm-1797084194191.zip", "yabm-1797084195191.zip", "yabm-1797084196191.zip", "yabm-1797084197191.zip"));
         cloud.uploadResult = true;
 
         assertEquals(BackupRunner.Result.RAN, runner().run());
 
         assertFalse(Files.exists(backupDir.resolve("yabm-1.zip")), "local deleted after upload");
-        assertTrue(cloud.deleted.contains("yabm-1000.zip"), "oldest remote pruned");
-        assertEquals(3, cloud.remoteNames.size());
+        assertTrue(cloud.deleted.contains("yabm-1797084194191.zip"), "oldest remote pruned");
+        // keep=3 among plausible YABM names; the just-uploaded file (named with a
+        // non-plausible epoch in this fixture) is retained along with them.
+        assertEquals(4, cloud.remoteNames.size());
+        assertTrue(cloud.remoteNames.contains("yabm-1.zip"));
     }
 
     @Test
@@ -144,14 +147,14 @@ class BackupRunnerTest {
 
     @Test
     void pruneIgnoresForeignRemoteFiles() throws Exception {
-        archiver.remoteName = "yabm-4000.zip";
+        archiver.remoteName = "yabm-1797084197191.zip";
         cloud.remoteNames = new ArrayList<>(List.of(
-                "yabm-1000.zip", "yabm-2000.zip", "yabm-3000.zip", "notes.txt"));
+                "yabm-1797084194191.zip", "yabm-1797084195191.zip", "yabm-1797084196191.zip", "notes.txt"));
         cloud.uploadResult = true;
 
         assertEquals(BackupRunner.Result.RAN, runner().run());
 
-        assertTrue(cloud.deleted.contains("yabm-1000.zip"), "oldest YABM archive pruned");
+        assertTrue(cloud.deleted.contains("yabm-1797084194191.zip"), "oldest YABM archive pruned");
         assertFalse(cloud.deleted.contains("notes.txt"), "foreign files are never pruned");
         assertTrue(cloud.remoteNames.contains("notes.txt"));
         assertEquals(3, cloud.remoteNames.stream().filter(n -> n.startsWith("yabm-")).count());

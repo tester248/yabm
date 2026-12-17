@@ -144,11 +144,11 @@ public class BackupRunner {
         int keep = config.keepRemoteBackups();
         List<String> names = new ArrayList<>();
         for (String name : cloud.listRemoteNames()) {
-            if (namer.epochOf(name) != Long.MIN_VALUE) {
+            if (namer.isBackupName(name)) {
                 names.add(name);
             }
         }
-        if (namer.epochOf(justUploaded) != Long.MIN_VALUE && !names.contains(justUploaded)) {
+        if (namer.isBackupName(justUploaded) && !names.contains(justUploaded)) {
             names.add(justUploaded);
         }
         names.sort(Comparator.comparingLong(namer::epochOf).reversed());
