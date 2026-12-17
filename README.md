@@ -152,7 +152,6 @@ token has drive-wide capability in these modes — accept that risk deliberately
 and the active naming scheme (e.g. `naming: yabm-<epoch>.zip`).
 
 For `shared` mode, the folder can be configured two ways:
-
 - `onedriveShareUrl` — paste the folder's OneDrive **Share link**
   (right-click → Share → Copy link; it starts with `https://1drv.ms/`). This
   is resolved via Graph's official `/shares` endpoint, so it is exact and
@@ -164,6 +163,21 @@ For `shared` mode, the folder can be configured two ways:
 
 If a share can't be reached at all, uploads are queued locally and the log
 lists every route that was tried.
+
+> **Authentication is always required.** A shared folder's "anyone with the
+> link can edit" permission is a OneDrive permission on the folder; it does
+> not grant anonymous API access. Microsoft Graph requires an OAuth bearer
+> token for every request, so `/yabm link` is **mandatory** even for shared
+> folders — the account must be one that has access to the share.
+
+## Retention and deletion safety
+
+Remote pruning only ever deletes files that match your configured naming
+scheme **and** parse as a plausible recent backup timestamp (`backupPrefix`
++ `backupTimestampFormat` + within the last year). Everything else in the
+target folder — foreign files, old unrelated archives, non-matching names —
+is never touched. The plan is to verify against the remote listing, so it
+works even if the local journal is lost.
 
 ## Backup file naming
 

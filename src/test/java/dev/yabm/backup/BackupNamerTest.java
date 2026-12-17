@@ -3,6 +3,7 @@ package dev.yabm.backup;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BackupNamerTest {
@@ -39,6 +40,16 @@ class BackupNamerTest {
         assertEquals(Long.MIN_VALUE, namer.epochOf("yabm-notanumber.zip"));
         assertEquals(Long.MIN_VALUE, namer.epochOf("yabm-123.zip.extra"));
         assertEquals(Long.MIN_VALUE, namer.epochOf("other-123.zip"));
+        assertFalse(namer.isBackupName("yabm-1.zip"), "epoch 1 is not a plausible backup");
+        assertFalse(namer.isBackupName("yabm-99999999999999.zip"), "far-future epoch rejected");
+    }
+
+    @Test
+    void plausibleTimestampsAreRecognized() {
+        BackupNamer namer = new BackupNamer("yabm-", "epoch", "");
+        assertTrue(namer.isBackupName("yabm-" + System.currentTimeMillis() + ".zip"));
+        assertTrue(namer.isBackupName(
+                "yabm-" + (System.currentTimeMillis() - 10L * 24 * 3600 * 1000) + ".zip"));
     }
 
     @Test

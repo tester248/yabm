@@ -3,6 +3,7 @@ package dev.yabm.cloud;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.yabm.backup.BackupNamer;
 import dev.yabm.backup.CloudTarget;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -192,7 +193,7 @@ public class OneDriveCloudTarget implements CloudTarget {
     public void prune(int keep) {
         List<String> names = new ArrayList<>();
         for (String name : listRemoteNames()) {
-            if (epochOf(name) != Long.MIN_VALUE) {
+            if (BackupNamer.isPlausibleEpoch(epochOf(name))) {
                 names.add(name);
             }
         }
