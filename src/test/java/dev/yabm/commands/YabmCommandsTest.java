@@ -96,7 +96,7 @@ class YabmCommandsTest {
     private YabmConfig config(int interval, boolean playersOnly, boolean deleteLocal) {
         return new YabmConfig(interval, playersOnly, Path.of("backups"),
                 List.of("backups", "logs"), true, deleteLocal, 3, 6, "client-id", "approot", "", "",
-                "yabm-", "epoch", "");
+                false, "yabm-", "epoch", "");
     }
 
     @Test
@@ -211,7 +211,7 @@ class YabmCommandsTest {
     void startupHintWhenClientIdMissing() throws Exception {
         configManager.save(configPath, new YabmConfig(60, true, Path.of("backups"),
                 List.of("backups", "logs"), true, true, 3, 6, "", "approot", "", "",
-                "yabm-", "epoch", ""));
+                false, "yabm-", "epoch", ""));
         runtime = newRuntime(); // reload config with blank client id
         String hint = runtime.oneDriveStartupHint();
         assertNotNull(hint);
@@ -222,9 +222,27 @@ class YabmCommandsTest {
     void noStartupHintWhenUploadDisabled() throws Exception {
         configManager.save(configPath, new YabmConfig(60, true, Path.of("backups"),
                 List.of("backups", "logs"), false, true, 3, 6, "", "approot", "", "",
-                "yabm-", "epoch", ""));
+                false, "yabm-", "epoch", ""));
         runtime = newRuntime();
         assertNull(runtime.oneDriveStartupHint());
+    }
+
+    @Test
+    void verboseChatSuppressedUnlessDebugMode() {
+        assertFalse(runtime.shouldBroadcast("Archive created: x.zip (1 MB, 2 entries)"));
+        assertFalse(runtime.shouldBroadcast("Backup complete: x.zip"));
+        assertFalse(runtime.shouldBroadcast("Pruned remote backup x.zip"));
+        assertFalse(runtime.shouldBroadcast("Backup started: saving..."));
+        assertTrue(runtime.shouldBroadcast("Upload failed for x.zip; kept locally"));
+        assertTrue(runtime.shouldBroadcast("OneDrive link failed: HTTP 400"));
+
+        // With debugMode on, everything is broadcast.
+        configManager.save(configPath, new YabmConfig(60, true, Path.of("backups"),
+                List.of("backups", "logs"), true, true, 3, 6, "client-id", "approot", "", "",
+                true, "yabm-", "epoch", ""));
+        runtime = newRuntime();
+        assertTrue(runtime.shouldBroadcast("Archive created: x.zip"));
+        assertTrue(runtime.shouldBroadcast("Backup complete: x.zip"));
     }
 
     @Test

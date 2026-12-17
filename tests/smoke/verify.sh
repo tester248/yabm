@@ -245,11 +245,14 @@ python3 - "$TEST_DIR/config/yabm.json" <<'EOF'
 import re, sys
 p = sys.argv[1]
 s = open(p).read()
+s = re.sub(r'"backupPrefix"\s*:\s*"[^"]*"', '"backupPrefix": "ctslts-"', s, count=1)
+s = re.sub(r'"backupTimestampFormat"\s*:\s*"[^"]*"',
+           '"backupTimestampFormat": "yyyyMMdd-HHmmss"', s, count=1)
 if '"backupPrefix"' not in s:
     s = re.sub(r'\}\s*$',
                ',\n  "backupPrefix": "ctslts-",\n  "backupTimestampFormat": "yyyyMMdd-HHmmss"\n}\n',
                s, count=1)
-    open(p, "w").write(s)
+open(p, "w").write(s)
 print("config now has custom naming keys")
 EOF
 start_server "$TEST_DIR" "$TEST_DIR/console2.log"

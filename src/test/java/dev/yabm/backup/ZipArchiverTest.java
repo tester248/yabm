@@ -48,7 +48,7 @@ class ZipArchiverTest {
         Files.createDirectories(outputDir);
         cfg = new YabmConfig(60, true, outputDir, java.util.List.of("backups", "logs", "whitelist.json"),
                 true, true, 3, 6, "", "approot", "", "",
-                "yabm-", "epoch", "");
+                false, "yabm-", "epoch", "");
     }
 
     @Test

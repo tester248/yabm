@@ -40,6 +40,15 @@ public class YabmRuntime {
     private static final Logger LOGGER = LoggerFactory.getLogger("yabm");
     private static final long PENDING_RETRY_DELAY_MS = 10 * 60_000L;
 
+    /** Messages that are only broadcast to chat when debugMode is enabled. */
+    private static final List<String> VERBOSE_PREFIXES = List.of(
+            "Backup started",
+            "Archive created:",
+            "Backup complete:",
+            "Pruned remote backup",
+            "Uploaded pending backup",
+            "OneDrive linked");
+
     private final Path serverRoot;
     private final Path configPath;
     private final Path tokenPath;
@@ -102,6 +111,19 @@ public class YabmRuntime {
 
     public YabmConfig config() {
         return config;
+    }
+
+    /** Whether a message should reach players in chat (respects debugMode). */
+    public boolean shouldBroadcast(String message) {
+        if (config.debugMode()) {
+            return true;
+        }
+        for (String prefix : VERBOSE_PREFIXES) {
+            if (message.startsWith(prefix)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Called once after the server is started. */

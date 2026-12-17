@@ -115,6 +115,7 @@ token or your files.
 | `onedriveStorage` | `approot` | OneDrive target: `approot` (app folder), `drive` (any folder), `shared` (shared with you) |
 | `onedriveFolder` | `""` | `approot`: sub-path inside the app folder; `drive`: absolute path below the drive root; `shared`: display name of a shared folder |
 | `onedriveShareUrl` | `""` | OneDrive sharing link for `shared` mode (recommended; takes precedence over the name) |
+| `debugMode` | `false` | Broadcast verbose per-step backup progress to chat; when false, players only see errors and warnings (console always logs everything) |
 | `backupPrefix` | `yabm-` | Prefix of backup file names |
 | `backupTimestampFormat` | `epoch` | `epoch` or a Java date/time pattern (e.g. `yyyy-MM-dd-HHmmss`) |
 | `backupTimezoneId` | `""` | IANA zone id for the timestamp pattern; empty = server zone |
@@ -123,6 +124,17 @@ token or your files.
 keep-N immediately. Changing `onedriveClientId`, `onedriveStorage`, or
 `onedriveFolder` requires a server restart (the OneDrive target is bound at
 startup; `/yabm reload` warns about this).
+
+New parameters added by newer versions of the mod are merged into an existing
+`config/yabm.json` automatically on startup (with documented defaults),
+keeping your values, comments, and any custom keys.
+
+### Chat verbosity
+
+By default (`debugMode: false`) players only see errors and warnings in chat
+(upload failures, link problems). Progress messages — "Backup started",
+"Archive created", "Pruned remote backup", "Backup complete" — are logged to
+the console but not broadcast. Set `debugMode: true` to broadcast them too.
 
 ### OneDrive target folders
 
