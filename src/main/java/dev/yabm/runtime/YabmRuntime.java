@@ -65,6 +65,8 @@ public class YabmRuntime {
     private volatile boolean backupRunning;
     private volatile long pendingRetryAt;
     private volatile int remoteCount = -1;
+    private volatile boolean linkInProgress;
+    private volatile String pendingLinkMessage;
 
     public YabmRuntime(Path serverRoot, Path configPath, ConfigManager configManager,
                        GraphTransport transport, CloudTarget cloud, Archiver archiver,
@@ -132,29 +134,43 @@ public class YabmRuntime {
     }
 
     /** Starts the device-code flow; the code is delivered asynchronously. */
-    public String link(Consumer<String> out) {
+    public synchronized String link(Consumer<String> out) {
         String clientId = config.onedriveClientId();
         if (clientId == null || clientId.isBlank()) {
             return "Set onedriveClientId in config/yabm.json first (see README).";
         }
+        if (linkInProgress) {
+            String pending = pendingLinkMessage;
+            return pending != null ? pending
+                    : "OneDrive sign-in is already in progress; the code will appear in the console shortly.";
+        }
+        linkInProgress = true;
         String scope = OAuthDeviceFlow.scopeFor(config.onedriveStorage());
         String target = config.onedriveStorage() + "/" + config.onedriveFolder();
         backgroundTasks.accept(() -> {
             try {
                 OAuthDeviceFlow.DeviceCodeSession session =
                         oauth.startDeviceCode(clientId, transport, scope);
-                out.accept("To link OneDrive, open " + session.verificationUri()
-                        + " and enter code " + session.userCode());
+                String message = "To link OneDrive, open " + session.verificationUri()
+                        + " and enter code " + session.userCode();
+                pendingLinkMessage = message;
+                // Log directly: chat output is queued on the server thread and
+                // would stall while the server is paused (no players online).
+                LOGGER.info("OneDrive link: {}", message);
+                out.accept(message);
                 TokenPair token = oauth.pollForToken(clientId, session, transport);
                 tokenStore.save(tokenPath, token);
-                out.accept("OneDrive linked; token saved. Target: " + target);
                 LOGGER.info("OneDrive account linked (target {})", target);
+                out.accept("OneDrive linked; token saved. Target: " + target);
             } catch (Exception e) {
-                out.accept("OneDrive link failed: " + e.getMessage());
                 LOGGER.warn("OneDrive link failed: {}", e.getMessage());
+                out.accept("OneDrive link failed: " + e.getMessage());
+            } finally {
+                pendingLinkMessage = null;
+                linkInProgress = false;
             }
         });
-        return "Starting OneDrive device-code sign-in...";
+        return "Starting OneDrive device-code sign-in... run /yabm link again to see the code.";
     }
 
     /** Deletes the stored token. */
