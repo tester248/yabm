@@ -241,6 +241,7 @@ All commands require admin (permission level 3) and run on the server:
 | `/yabm backup now --force` | Run now even with zero players |
 | `/yabm status` | Config, last/next run, pending uploads, link state, remote count |
 | `/yabm reload` | Reload `config/yabm.json` |
+| `/yabm help` | List all commands (also shown by bare `/yabm`) |
 
 ## How a backup runs
 
@@ -278,8 +279,9 @@ The archive is a complete server folder, including `world/`, `mods/`,
 `config/`, `libraries/`, and the Fabric launcher files. To migrate hosts, copy
 the unzipped directory and start it there.
 
-The smoke test verifies this path automatically: it restores a backup into a
-scratch directory and boots it as a working server.
+The smoke test verifies this path automatically: it extracts a backup and
+compares every archive entry against the restored file by SHA-256 (byte for
+byte), then boots the restored server to confirm it works.
 
 ## Smoke test
 

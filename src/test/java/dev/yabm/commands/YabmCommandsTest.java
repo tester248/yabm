@@ -106,11 +106,16 @@ class YabmCommandsTest {
 
         var root = dispatcher.getRoot().getChild("yabm");
         assertNotNull(root);
+        assertNotNull(root.getCommand(), "bare /yabm should show help");
         Set<String> children = root.getChildren().stream()
                 .map(node -> node.getName())
                 .collect(Collectors.toSet());
-        assertTrue(children.containsAll(List.of("link", "unlink", "backup", "status", "reload")),
+        assertTrue(children.containsAll(List.of("help", "link", "unlink", "backup", "status", "reload")),
                 "unexpected children: " + children);
+        for (String sub : List.of("help", "link", "unlink", "backup", "status", "reload")) {
+            assertTrue(YabmCommands.helpText().contains("/yabm " + sub),
+                    "help text must list /yabm " + sub + ": " + YabmCommands.helpText());
+        }
     }
 
     @Test

@@ -101,6 +101,55 @@ class ZipArchiverTest {
         assertThrows(ZipArchiver.ArchiveException.class, () -> archiver.archive(root, outputDir, cfg));
     }
 
+    @Test
+    void restoredTreeMatchesByteForByte() throws Exception {
+        // Overwrite fixtures with non-trivial binary content.
+        byte[] big = new byte[300_000];
+        new java.util.Random(42).nextBytes(big);
+        Files.write(root.resolve("world/region/r.0.0.mca"), big);
+        Files.write(root.resolve("mods/fabric-api.jar"), new byte[]{0, 1, 2, (byte) 0xFF, 0});
+
+        ArchiveResult result = new ZipArchiver().archive(root, outputDir, cfg);
+
+        Path restore = tmp.resolve("restore");
+        try (ZipFile zf = new ZipFile(result.archivePath().toFile())) {
+            Enumeration<? extends ZipEntry> en = zf.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry e = en.nextElement();
+                Path target = restore.resolve(e.getName());
+                if (e.isDirectory()) {
+                    Files.createDirectories(target);
+                    continue;
+                }
+                Files.createDirectories(target.getParent());
+                Files.copy(zf.getInputStream(e), target);
+            }
+        }
+
+        // Every archived file must match the source exactly.
+        try (ZipFile zf = new ZipFile(result.archivePath().toFile())) {
+            Enumeration<? extends ZipEntry> en = zf.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry e = en.nextElement();
+                if (e.isDirectory()) {
+                    continue;
+                }
+                byte[] fromZip = zf.getInputStream(e).readAllBytes();
+                byte[] source = Files.readAllBytes(root.resolve(e.getName()));
+                byte[] restored = Files.readAllBytes(restore.resolve(e.getName()));
+                assertEquals(java.util.Arrays.toString(sha256(source)),
+                        java.util.Arrays.toString(sha256(fromZip)), "zip entry altered: " + e.getName());
+                assertEquals(java.util.Arrays.toString(fromZip),
+                        java.util.Arrays.toString(restored), "restored file differs: " + e.getName());
+            }
+        }
+        assertEquals(big.length, Files.size(restore.resolve("world/region/r.0.0.mca")));
+    }
+
+    private static byte[] sha256(byte[] data) throws Exception {
+        return java.security.MessageDigest.getInstance("SHA-256").digest(data);
+    }
+
     private Set<String> entryNames(Path zip) throws Exception {
         Set<String> names = new HashSet<>();
         try (ZipFile zf = new ZipFile(zip.toFile())) {

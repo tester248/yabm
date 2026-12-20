@@ -230,6 +230,38 @@ log "Restoring archive and booting it as a server"
 stop_server
 mkdir -p "$RESTORE_DIR"
 unzip -q "$ZIP" -d "$RESTORE_DIR"
+
+log "Restore checksum: every archive entry matches its extracted file byte-for-byte"
+python3 - "$ZIP" "$RESTORE_DIR" <<'EOF'
+import hashlib, pathlib, sys, zipfile
+
+zip_path, out_dir = sys.argv[1], pathlib.Path(sys.argv[2])
+problems = []
+verified = 0
+with zipfile.ZipFile(zip_path) as z:
+    archived = set()
+    for info in z.infolist():
+        if info.is_dir():
+            continue
+        archived.add(info.filename)
+        data = z.read(info.filename)
+        target = out_dir / info.filename
+        if not target.is_file():
+            problems.append(f"missing after restore: {info.filename}")
+        elif hashlib.sha256(target.read_bytes()).digest() != hashlib.sha256(data).digest():
+            problems.append(f"checksum mismatch: {info.filename}")
+        else:
+            verified += 1
+    extracted = {str(p.relative_to(out_dir)).replace('\\', '/')
+                 for p in out_dir.rglob('*') if p.is_file()}
+    for extra in sorted(extracted - archived)[:5]:
+        problems.append(f"unexpected file after restore: {extra}")
+if problems:
+    print("\n".join(problems[:10]))
+    sys.exit(1)
+print(f"{verified} entries verified byte-for-byte (sha256)")
+EOF
+
 rm -f "$RESTORE_DIR/world/session.lock" "$RESTORE_DIR/console.log" "$RESTORE_DIR/server.pid"
 start_server "$RESTORE_DIR" "$RESTORE_DIR/restore-console.log"
 grep -q "YABM initialized" "$RESTORE_DIR/restore-console.log" \
