@@ -274,6 +274,9 @@ chronologically by name even across machines.
 2. Unzip it into an empty directory.
 3. Adjust `server.properties` (port, MOTD, etc.) if needed.
 4. Start the server normally. No YABM install or conversion step is required.
+5. Re-run `/yabm link` once: the OneDrive OAuth token is deliberately
+   excluded from backups for security, so a restored server has no token
+   until you link again. Uploads will resume after that.
 
 The archive is a complete server folder, including `world/`, `mods/`,
 `config/`, `libraries/`, and the Fabric launcher files. To migrate hosts, copy
