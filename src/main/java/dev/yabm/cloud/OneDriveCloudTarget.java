@@ -93,7 +93,9 @@ public class OneDriveCloudTarget implements CloudTarget {
     public boolean upload(Path localFile, String remoteName) {
         TokenPair token = validToken();
         if (token == null) {
-            LOGGER.warn("No valid OneDrive token; run /yabm link");
+            LOGGER.warn("No valid OneDrive token; run /yabm link"
+                    + " (after restoring from a backup, the token must be re-linked"
+                    + " - it is intentionally not included in backups)");
             return false;
         }
         try {
