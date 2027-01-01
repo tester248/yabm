@@ -1,56 +1,84 @@
 # Publishing
 
 Releases are automated from git tags: pushing `vX.Y.Z` runs CI, creates a
-GitHub release with the jar, and (when configured) publishes the same jar to
-Modrinth.
+GitHub release with the jar, and — when the Modrinth secrets are set —
+publishes the same jar to Modrinth.
 
-## Versioning
+## One-time Modrinth setup
+
+The Modrinth project does **not** exist until you create it. Two options:
+
+### Option A — scripted (fastest)
+
+1. Create a Personal Access Token at <https://modrinth.com/settings/pats>
+   with scopes **Create projects**, **Create versions**, and **Edit projects**.
+2. From the repo root:
+
+   ```bash
+   MODRINTH_TOKEN=<pat> python3 scripts/modrinth_create.py
+   ```
+
+   This creates the `yabm` project with the icon
+   (`src/main/resources/assets/yabm/icon.png`) and the listing body
+   (`MODRINTH.md`), and prints the project ID.
+3. Put the ID in `gradle.properties`:
+
+   ```properties
+   modrinth_project_id=<id from the script>
+   ```
+
+### Option B — website
+
+1. <https://modrinth.com/mod/create> — name `YABM`, slug `yabm`, type **Mod**,
+   loaders **Fabric**, categories **Utility** + **Management**,
+   license **Apache-2.0**.
+2. Upload `src/main/resources/assets/yabm/icon.png` as the icon.
+3. Paste the contents of `MODRINTH.md` into the description.
+4. Copy the project ID (Settings → Project ID) into `gradle.properties`.
+
+## Publishing a version
 
 Bump `mod_version` in `gradle.properties`, merge to `main`, then tag:
 
 ```bash
-git tag -a v0.2.1 -m "YABM 0.2.1"
-git push origin v0.2.1
+git tag -a v0.2.6 -m "YABM 0.2.6"
+git push origin v0.2.6
 ```
 
-## Modrinth setup (one time)
-
-1. Create the project at <https://modrinth.com/mod/create>:
-   - Name: `YABM`
-   - Project type: `Mod`, loaders: `Fabric`, game versions: `26.2` and `26.3`
-   - License: Apache-2.0; link the source repo `tester248/yabm`
-2. Copy the **project ID** (project page → Settings → Project ID, or the slug
-   from the URL) into `gradle.properties`:
-   ```properties
-   modrinth_project_id=xxxxxxxx
-   ```
-3. Create a **Personal Access Token** at
-   <https://modrinth.com/settings/pats> with the `Create versions` scope.
-
-## Publishing manually
+### Publish to Modrinth from your machine
 
 ```bash
-MODRINTH_TOKEN=<token> ./gradlew modrinth
+MODRINTH_TOKEN=<pat with Create versions scope> ./gradlew modrinth
 ```
 
-The version is taken from `mod_version`; the jar, game versions (`26.2`,
-`26.3`), loader (`fabric`) and the required Fabric API dependency are declared
-in `build.gradle` under `modrinth {}`.
+The Minotaur config in `build.gradle` sets:
 
-## Publishing from CI
+- version number/name/type from `mod_version` / `release`
+- game versions `26.2`, `26.3`
+- loader `fabric`
+- required dependency **Fabric API**
+- changelog linking to the GitHub release
+- description sync source `MODRINTH.md` (`./gradlew modrinthSyncBody`)
+
+### Publish from CI
 
 Add repository secrets (Settings → Secrets and variables → Actions):
 
 | Secret | Value |
 |---|---|
-| `MODRINTH_TOKEN` | the personal access token |
-| `MODRINTH_PROJECT_ID` | the Modrinth project ID |
+| `MODRINTH_TOKEN` | Personal access token (Create versions) |
+| `MODRINTH_PROJECT_ID` | The Modrinth project ID |
 
-With both set, every `v*` tag publishes to Modrinth automatically after the
-GitHub release. Without them the step is skipped.
+With both set, every `v*` tag publishes to Modrinth automatically.
+Without them the Modrinth step is skipped and GitHub releases still work.
 
-## Other platforms
+## Listing assets
 
-The jar is a standard Fabric mod, so it can also be uploaded to CurseForge
-manually (CurseForge has no official token API for this flow). Use
-`build/libs/yabm-<version>.jar` from `./gradlew build`.
+- Icon: `src/main/resources/assets/yabm/icon.png` (512×512, also bundled in the jar)
+- Description: `MODRINTH.md` (Modrinth-flavoured; `README.md` is GitHub-flavoured)
+
+## CurseForge
+
+The jar is a standard Fabric mod and can be uploaded to CurseForge manually:
+use `build/libs/yabm-<version>.jar`, select Fabric and versions 26.2/26.3,
+and mark Fabric API as a required dependency.
