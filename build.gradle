@@ -58,6 +58,7 @@ modrinth {
     uploadFile = tasks.jar
     gameVersions = ['26.2', '26.3']
     loaders = ['fabric']
+    environment = 'dedicated_server_only'
     syncBodyFrom = rootProject.file('MODRINTH.md').absolutePath
     changelog = provider {
         "Release notes: https://github.com/tester248/yabm/releases/tag/v${project.mod_version}"
