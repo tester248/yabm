@@ -6,6 +6,12 @@
   "description": "Yet Another Backup Mod — whole-server-directory ZIP backups offloaded to OneDrive.",
   "authors": ["tester248"],
   "license": "Apache-2.0",
+  "icon": "assets/yabm/icon.png",
+  "contact": {
+    "homepage": "https://github.com/tester248/yabm",
+    "sources": "https://github.com/tester248/yabm",
+    "issues": "https://github.com/tester248/yabm/issues"
+  },
   "environment": "server",
   "entrypoints": {
     "main": ["dev.yabm.YabmMod"]
